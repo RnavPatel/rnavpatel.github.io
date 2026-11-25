@@ -1,0 +1,25 @@
+---
+/**
+ * [company].astro  →  aarnavdesigns.com/<company>  and  /<company>-team
+ * ============================================================
+ * Private, trackable copies of the homepage — one per company in
+ * src/data/companies.ts. Same content as "/", so nothing to maintain.
+ * Google Analytics records the path, which is how portfolio views are
+ * counted per application (/ixl) and per outreach (/ixl-team).
+ *
+ * Hidden from search: noindex + canonical pointing at "/".
+ * The nav and page transitions treat these exactly like the homepage.
+ */
+
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Home from "../components/Home.astro";
+import { companyPaths } from "../data/companies";
+
+export function getStaticPaths() {
+  return companyPaths.map((company) => ({ params: { company } }));
+}
+---
+
+<BaseLayout title="Aarnav Patel" canonicalPath="/" noindex>
+  <Home />
+</BaseLayout>

@@ -1,0 +1,29 @@
+---
+/**
+ * Analytics.astro  —  src/components/Analytics.astro
+ * ============================================================
+ * Google Analytics 4. Rendered inside <head> by BOTH layouts
+ * (BaseLayout + ProjectLayout), so every page is counted.
+ *
+ * Only loads on the live (production) build — local `npm run dev`
+ * visits never pollute the numbers.
+ *
+ * Portfolio-view tracking per application uses the private company
+ * links in src/data/companies.ts (GA records the page path).
+ * ============================================================
+ */
+const GA_ID = "G-HSPB48NJ67";
+const enabled = import.meta.env.PROD;
+---
+
+{enabled && (
+  <>
+    <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`}></script>
+    <script is:inline define:vars={{ GA_ID }}>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { dataLayer.push(arguments); }
+      gtag("js", new Date());
+      gtag("config", GA_ID);
+    </script>
+  </>
+)}

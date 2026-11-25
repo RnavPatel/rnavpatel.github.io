@@ -32,6 +32,7 @@
  */
 
 import AboutModal from "./AboutModal.astro";
+import { companyPaths } from "../data/companies";
 
 /* =============================================
    Back link
@@ -46,8 +47,11 @@ const routes = new Map(Object.entries(pages).map(([file, load]) => [routeOf(file
 
 const here = Astro.url.pathname.replace(/\.html$/, "").replace(/\/$/, "") || "/";
 
+// Private company links (/ixl, /ixl-team…) are homepage copies: no back link.
+const isHome = here === "/" || companyPaths.includes(here.slice(1));
+
 let back: { href: string; name: string } | undefined;
-if (here !== "/") {
+if (!isHome) {
   let href = here;
   do {
     href = href.slice(0, href.lastIndexOf("/")) || "/";
@@ -70,7 +74,7 @@ if (here !== "/") {
   )}
 
   <div class="nav-links">
-    <a href="/" class="nav-link" aria-current={here === "/" ? "page" : undefined}>Work</a>
+    <a href="/" class="nav-link" aria-current={isHome ? "page" : undefined}>Work</a>
     <button type="button" class="nav-link" data-about-open>About</button>
   </div>
 </nav>
