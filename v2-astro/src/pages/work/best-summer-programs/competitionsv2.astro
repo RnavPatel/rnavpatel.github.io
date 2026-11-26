@@ -1,5 +1,8 @@
 ---
 import ProjectLayout from "../../../layouts/ProjectLayout.astro";
+
+// This page's name in the nav breadcrumb (Nav.astro).
+export const navTitle = "Competitions";
 ---
 
 <ProjectLayout
@@ -22,70 +25,110 @@ import ProjectLayout from "../../../layouts/ProjectLayout.astro";
       <p class="p-beat-eyebrow tint-bsp">BestSummerPrograms</p>
       <h2 class="p-beat-heading">Guiding families and counselors through the complexities of <span class="tint-bsp">variable high school competitions</span>.</h2>
     </div>
+    <div slot="meta">
+    <div class="p-meta-grid">
+    <div>
+      <p class="label">Role</p>
+      <h4>
+        Sole Product Designer <br>
+      </h4>
+    </div>
+
+    <div>
+      <p class="label">Skills</p>
+      <h4>
+        Product Design<br>
+        UIUX Design <br>
+        Front-end Development
+      </h4>
+    </div>
+    <div>
+        <p class="label">Team</p>
+
+        <a href="https://www.ethanhuangdesign.com/" target="_blank">Ethan Huang</a> <br />
+        Saul Lelchuk <br/>
+          Maisea Bailey <br/>
+
+      </div>
+    </div>
+  </div>
   </header>
-
-  <!-- HERO (full width) ----------------------------------->
-  <img slot="hero" src="/images/BestSummerPrograms/CompetitionsPageHero.png" alt="BSP Placeholder">
-
-  <!-- Problem -->
-  <section id="problem">
-    <div class="p-beat">
-      <p class="p-beat-eyebrow">Context</p>
-      <h2 class="p-beat-heading">Our team collected, and evaluated data on hundreds of high-school competitions, <span class="tint-problem">but our current layout overcomplicated the information for our users.</span></h2>
-      <div class="p-beat-body">
-        <p>Fields like deadlines and costs often had multiple values or conditions for competitions, creating inconsistent patterns across pages and lengthening our page scroll time.</p>
-      </div>
-    </div>
-
-    <div class="p-media-2col p-no-outline">
-      <div class="p-not-mine">
-        <img src="/images/BestSummerPrograms/CompetitionsPage_Old1.png" alt="old page design">
-        <p class="caption"><strong>Landing lacked information</strong></p>
-      </div>
-      <div class="p-not-mine">
-        <img src="/images/BestSummerPrograms/CompetitionsPage_Old2.png" alt="old page design">
-        <p class="caption"><strong>Data fields lacked hierarchy</strong></p>
-      </div>
-      <div class="p-not-mine">
-        <img src="/images/BestSummerPrograms/Competitions/Before_IssueZoom_1.png" alt="old page design">
-        <p class="caption"><strong>Large lists overloaded our components</strong></p>
-      </div>
-      <div class="p-not-mine">
-        <img src="/images/BestSummerPrograms/Competitions/Before_IssueZoom_2.png" alt="old page design">
-        <p class="caption"><strong>Unnecessary urgency for our users</strong></p>
-      </div>
-    </div>
-
-  </section>
-
-  <section id="design-goal">
-    <div class="p-beat">
-      <p class="p-beat-eyebrow">Insights</p>
-      <h2 class="p-beat-heading">Students, parents, and counselors each valued <strong>functionality, legibility,</strong> and<strong> transparency.</strong> <span class="tint-goal">So we redesigned a system to support those values</span>.</h2>
-    </div>
-<!-- 
-    <div class="p-media">
-      <div class="p-media-ph">Diagram of personas -> values</div>
-    </div> -->
-
-  </section>
-
-  <section id="solution">
-    <div class="p-beat">
-      <p class="p-beat-eyebrow tint-goal">Solution</p>
-      <h2 class="p-beat-heading"><span class="tint-goal">A new page format and component system</span> that makes our competition data more glanceable.</h2>
-      <div class="p-beat-body">
-        <p>Untangling our complex data through functional design patterns.</p>
-      </div>
-    </div>
 
     <div class="p-media">
       <video autoplay loop muted playsinline>
         <source src="/images/BestSummerPrograms/CompetitionsPage_FullScroll.mov" type="video/mp4" />
       </video>
     </div>
-    <div class="p-media">
+
+  <!-- Context -->
+  <section id="context">
+    <div class="p-beat">
+      <p class="p-beat-eyebrow">Context</p>
+      <h2 class="p-beat-heading">We added an entirely new competitions database with different metadata and user priorities.</h2>
+    </div>
+
+    <div class="p-media p-narrow p-not-mine p-no-outline">
+      <img src="/images/BestSummerPrograms/CompetitionsPage_Old1.png" alt="old page design">
+      <p class="caption"><strong>Landing lacked information</strong></p>
+    </div>
+    <div class="p-media p-narrow p-not-mine p-no-outline">
+      <img src="/images/BestSummerPrograms/CompetitionsPage_Old2.png" alt="old page design">
+      <p class="caption"><strong>Data fields lacked hierarchy</strong></p>
+    </div>
+  </section>
+
+  <section id="problem">
+    <div class="p-beat">
+      <p class="p-beat-eyebrow tint-problem">Problem</p>
+      <h2 class="p-beat-heading">The new data was incompatible with our old design, <span class="tint-problem">overcomplicating key information.</span></h2>
+      <div class="p-beat-body">
+        <p>A single deadline for a program can become 5 unique deadlines for a competition. 
+          Our current program page design system alone wasn’t suited for the variable data creating inconsistent clutters of information across pages. 
+       </p>
+      </div>
+    </div>
+
+    <div class="p-media-2col p-narrow p-no-outline">
+      <div>
+        <img src="/images/BestSummerPrograms/Competitions/Before_IssueZoom_1.png" alt="old page design">
+        <p class="caption"><strong>Large lists overloaded our components</strong></p>
+      </div>
+      <div>
+        <img src="/images/BestSummerPrograms/Competitions/Before_IssueZoom_2.png" alt="old page design">
+        <p class="caption"><strong>Unnecessary urgency for our users</strong></p>
+      </div>
+    </div>
+  </section>
+
+
+  <section id="solution">
+    <div class="p-beat">
+      <p class="p-beat-eyebrow tint-goal">Solution</p>
+      <h2 class="p-beat-heading"><span class="tint-goal">A new page format and component system</span> that makes our competition data more glanceable.</h2>
+      <div class="p-beat-body">
+        <p>Untangling our complex data like deadlines, fees, and prizes through functional design patterns.</p>
+      </div>
+    </div>
+    <div class="p-media p-no-outline">
       <img src="/images/BestSummerPrograms/Competitions_Components_2.png" alt="Design Zoom">
+    </div>
+  </section>
+
+  <section id="design-intent">
+    <div class="p-beat">
+      <p class="p-beat-eyebrow tint-bsp">Design Intent</p>
+      <h2 class="p-beat-heading">Glanceability, for our users, means keeping information <span class="tint-bsp">functional, legible, and transparent.</span></h2>
+    </div>
+
+    <div class="p-media-2col">
+      <div>
+        <img src="/images/BestSummerPrograms/Competitions/Competitions_Before1.png" alt="Previous Design">
+        <p class="caption">Previous Page for Programs</p>
+      </div>
+      <div>
+      <img src="/images/BestSummerPrograms/Competitions/Competitions_After1.png" alt="Refined Design">
+      <p class="caption">Updated Page for Competitions</p>
+      </div>
     </div>
 
   </section>
@@ -93,24 +136,19 @@ import ProjectLayout from "../../../layouts/ProjectLayout.astro";
   <!-- Information Design -->
   <section id="features">
     <div class="p-beat">
-      <p class="p-beat-eyebrow">1/4</p>
-      <h2 class="p-beat-heading">Introducing our users to relevant information, transitioning from critical metadata to long-form descriptions.</h2>
+      <h2 class="p-beat-heading">The page layout progressively expands from digestible metadata to long form descriptions, preventing information overload. 
+      </h2>
     </div>
 
     <div class="p-media">
-      <img src="/images/BestSummerPrograms/CompetitionsPage_LayoutDiagram.png" alt="Landing">
-      <p class="caption"><strong>Shortened banner and surfaced/emphasized key info.</strong></p>
+      <img src="/images/BestSummerPrograms/Competitions/CompetitionsPage_LayoutDiagram.png" alt="Landing">
     </div>
 
 
   <!-- Landing Page -->
 
     <div class="p-beat">
-      <p class="p-beat-eyebrow">2/4</p>
-      <h2 class="p-beat-heading">Upon landing, users are met with our expert anlayses through an overview card.</h2>
-      <div class="p-beat-body">
-        <p>To prevent our counselor-written summaries from being skipped, I displayed them through an overview card format as an easier entry point.</p>
-      </div>
+      <h2 class="p-beat-heading">Upon landing, users get a succinct overview through our “expert summary cards”, with peer-reviewed descriptions, quick links, and key metadata. </h2>
     </div>
 
     <div class="p-media">
@@ -118,24 +156,31 @@ import ProjectLayout from "../../../layouts/ProjectLayout.astro";
       <p class="caption"><strong>Shortened banner and surfaced/emphasized key info.</strong></p>
     </div>
 
+    <div class="p-media-2col">
+      <div>
+        <img src="/images/BestSummerPrograms/Competitions/Competitions_Before2.png" alt="Previous Design">
+        <p class="caption">Previous Page for Programs</p>
+      </div>
+      <div>
+      <img src="/images/BestSummerPrograms/Competitions/Competitions_After2.png" alt="Refined Design">
+      <p class="caption">Updated Page for Competitions</p>
+      </div>
+    </div>
+
 
   <!-- Displaying Lists -->
 
     <div class="p-beat">
-      <p class="p-beat-eyebrow">3/4</p>
       <h2 class="p-beat-heading">Prizes, deadlines, and fees are presented functionally for users to quickly scan, plan, and calculate.</h2>
     </div>
-
 
     <div class="p-media">
       <img src="/images/BestSummerPrograms/NewDataComponents.png" alt="detail">
       <p class="caption"><strong>Presenting listed information legibly and functionally </strong></p>
     </div>
-
     <!-- Displaying Lists -->
 
     <div class="p-beat">
-      <p class="p-beat-eyebrow">4/4</p>
       <h2 class="p-beat-heading">Categorizing prizes by types to help users assess the value of each competition.</h2>
     </div>
 
@@ -149,8 +194,7 @@ import ProjectLayout from "../../../layouts/ProjectLayout.astro";
   <!-- Mobile -->
   <section id="mobile">
     <div class="p-beat">
-      <p class="p-beat-eyebrow">Mobile Design</p>
-      <h2 class="p-beat-heading">Users are unblocked by information dense sections through compact modals, easily reaching all points of the page.</h2>
+      <h2 class="p-beat-heading">Simplifying information dense sections through compact modal for easy skimming on mobile.</h2>
     </div>
 
     <div class="p-media">
@@ -162,7 +206,7 @@ import ProjectLayout from "../../../layouts/ProjectLayout.astro";
 
     <!-- Mobile -->
   <section id="takeaways">
-  <hr class="p-divider" />
+  <hr class="p-divider">
 
     <div class="p-beat">
       <p class="p-beat-eyebrow tint-scope">Takeaway</p>

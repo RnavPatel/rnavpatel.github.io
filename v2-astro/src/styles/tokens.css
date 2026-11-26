@@ -131,9 +131,11 @@
      wherever it's used, so on a card it means "of the gallery's width".
        1 col → var(--col-unit)                          square card
        2 col → calc(2 * var(--col-unit) + var(--gap-grid))  wide card
-     Tablet keeps its own value in the ≤1000px block below. */
+     N columns have N − 1 gaps, so a full row fills the gallery exactly and
+     the first/last card images land on --grid-inset. (It used to subtract
+     3 gaps for 3 columns: rows came up 5px short and centered 2.5px in.) */
   --gallery-cols: 3;
-  --col-unit: calc((100% - 3 * var(--gap-grid)) / var(--gallery-cols));
+  --col-unit: calc((100% - (var(--gallery-cols) - 1) * var(--gap-grid)) / var(--gallery-cols));
 
   /* --- Motion --- */
   /* --ease-out-expo: snappy, decelerating — best for things sliding into place
@@ -168,9 +170,8 @@
     --page-padding-x: 0.75rem;  /* 12px */
 
     /* Tablet gallery — pinned to 3 so desktop prototyping doesn't leak in.
-       (Phone stacks cards full width, so these don't matter there.) */
+       (Phone stacks cards full width, so this doesn't matter there.) */
     --gallery-cols: 3;
-    --col-unit: calc((100% - 2 * var(--gap-grid)) / 3);
   }
 }
 

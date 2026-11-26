@@ -2,42 +2,89 @@
 /**
  * Nav.astro  —  src/components/Nav.astro
  * ============================================================
- * EVERYTHING nav lives in this file: the bar, the "Back to:" link,
- * Work / About, the About modal it opens, and the nav's page-transition
- * layer. Both layouts just render <Nav />. No props.
+ * EVERYTHING nav lives in this file: the bar, the breadcrumb trail,
+ * Work / Design System / About, the "Aarnav Patel" home link, the
+ * About modal, and the nav's page-transition layer. Both layouts just
+ * render <Nav />. No props.
  *
- *   | Back to: BSP Home Page                         Work   About |
- *     ^ first image edge (--grid-inset)         last image edge ^
+ *   | Aarnav Patel / BSP Home Page / Competitions     Work   Design System   About |
+ *     ^ breadcrumb, name is always the first crumb      ^ links, evenly spaced
+ *     ^ name TEXT on the content edge (--grid-inset)      About's TEXT on the last image edge ^
  *
  * CHEAT SHEET — CMD+F these labels:
- *   "Back link"   → how the parent page + its name are found
- *   "Nav tokens"  → --nav-height (the one value other files read)
- *   "Nav layout"  → bar position, background and spacing
- *   "Nav links"   → the one shared link style (Back, Work, About, ✕)
- *   "About modal" → the overlay About opens
+ *   "Breadcrumb"     → how the trail + each crumb's name are found
+ *   "Nav tokens"     → --nav-height (the one value other files read)
+ *   "Nav layout"     → bar position, background, crumbs left / links right
+ *   "Nav links"      → the ONE shared link style (crumbs, Work, About, name, ✕)
+ *   "Crumb styles"   → the "/" separator, truncation, current crumb
+ *   "About modal"    → the overlay About opens
  * ============================================================
  *
- * BACK LINK — no per-page wiring.
- *   The parent is the URL one level up, skipping levels with no page
- *   ("/work" isn't a page, so /work/marvel → /):
- *     /work/best-summer-programs/competitionsv2 → /work/best-summer-programs
- *     /work/best-summer-programs                → /
- *     /                                         → (no back link)
- *   The NAME comes from the parent page itself. Each page that can be a
- *   parent declares, in its own frontmatter:
+ * BREADCRUMB — no per-page wiring.
+ *   The trail always starts with "Aarnav Patel" (→ home, "/"), then one
+ *   crumb per URL level that has a page, ending with the page you're on.
+ *   Levels with no page are skipped ("/work" isn't a page).
+ *     /work/best-summer-programs/competitionsv2 → Aarnav Patel / BSP Home Page / Competitions
+ *     /work/best-summer-programs                → Aarnav Patel / BSP Home Page
+ *     /work/marvel                              → Aarnav Patel / Marvel
+ *     /                                         → Aarnav Patel
+ *   Every crumb is its own link. The last one is the current page
+ *   (aria-current="page") and is styled as active.
+ *
+ *   The NAME comes from each page itself, in its own frontmatter:
  *       export const navTitle = "BSP Home Page";
  *   That one line is the only place a page's nav name is written.
- *   A page without it falls back to its URL ("best-summer-programs" →
- *   "Best Summer Programs").
+ *   No navTitle → falls back to the URL ("best-summer-programs" →
+ *   "Best Summer Programs"). Pages that can't be globbed (see below)
+ *   get their name from TITLE_OVERRIDES.
+ *
+ * ------------------------------------------------------------
+ * HOW TO EDIT THE LOOK  (all in the scoped <style> at the bottom)
+ * ------------------------------------------------------------
+ *   Every clickable thing in the bar is a .nav-link, so most changes
+ *   are ONE edit in "Nav links" and apply to the name, crumbs, Work,
+ *   Design System, About and the modal ✕ at once.
+ *
+ *   Text size / weight ......... .nav-link → font-size, font-weight
+ *   Resting color .............. .nav-link → color   (muted gray)
+ *   Hover color ................ .nav-link:hover → color
+ *   Hover background (pill) .... .nav-link:hover → background-color
+ *                                (delete that rule for text-only hover)
+ *   Active / current page ...... .nav-link[aria-current="page"]
+ *                                Applies to: the last crumb, and Work /
+ *                                Design System when you're on that page.
+ *                                One rule, so they always match.
+ *   Keyboard focus ring ........ .nav-link:focus-visible
+ *   Hover speed ................ transition → --duration-fast (tokens.css)
+ *   Click target size .......... .nav-link → padding; side padding is
+ *                                --nav-link-pad-x ("Nav tokens"), which the
+ *                                bar subtracts so text stays on the content edge
+ *   "/" separator .............. "Crumb styles" → .nav-crumb + .nav-crumb::before
+ *                                (change content: "/" to "›", "→", etc.;
+ *                                its color, and the gap around it)
+ *   Name ....................... just the first crumb (.nav-crumb:first-child);
+ *                                same styles + active rule as every crumb
+ *   Space between right links .. .nav-links → gap (--grid-gutter). Gap,
+ *                                not padding, so the links stay evenly spaced.
+ *   Space crumbs ↔ links ....... .site-nav → gap (the minimum; the rest is
+ *                                margin-left: auto on .nav-links)
+ *   Phone behavior ............. the @media blocks under "Crumb styles"
  */
 
 import AboutModal from "./AboutModal.astro";
 
 /* =============================================
-   Back link
+   Breadcrumb
 ============================================= */
 type PageModule = { navTitle?: string };
-const pages = import.meta.glob<PageModule>("/src/pages/**/*.astro");
+// designsystem.astro is left out: globbing a page pulls its CSS onto every
+// page, and that page's tooling styles shouldn't ship sitewide.
+const pages = import.meta.glob<PageModule>(["/src/pages/**/*.astro", "!/src/pages/designsystem.astro"]);
+
+// Names for pages left out of the glob above (they can't declare navTitle).
+const TITLE_OVERRIDES: Record<string, string> = {
+  "/designsystem": "Design System",
+};
 
 // "/src/pages/work/bsp/index.astro" → "/work/bsp"
 const routeOf = (file: string) =>
@@ -46,31 +93,51 @@ const routes = new Map(Object.entries(pages).map(([file, load]) => [routeOf(file
 
 const here = Astro.url.pathname.replace(/\.html$/, "").replace(/\/$/, "") || "/";
 
-let back: { href: string; name: string } | undefined;
-if (here !== "/") {
-  let href = here;
-  do {
-    href = href.slice(0, href.lastIndexOf("/")) || "/";
-  } while (!routes.has(href)); // "/" always exists, so this ends
-
-  const mod = await routes.get(href)!();
-  const fallback = (href.split("/").pop() || "home")
+// "best-summer-programs" → "Best Summer Programs"
+const fromUrl = (href: string) =>
+  (href.split("/").pop() || "home")
     .split("-")
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
-  back = { href, name: mod.navTitle ?? fallback };
+
+async function titleOf(href: string) {
+  if (TITLE_OVERRIDES[href]) return TITLE_OVERRIDES[href];
+  const load = routes.get(href);
+  const mod = load ? await load() : undefined;
+  return mod?.navTitle ?? fromUrl(href);
 }
+
+// Crumbs after the name. Walk up the URL: "/a/b/c" → ["/a", "/a/b", "/a/b/c"], keeping only
+// levels that are pages. The current page is always kept.
+const hrefs: string[] = [];
+for (let href = here; href !== "/"; href = href.slice(0, href.lastIndexOf("/")) || "/") {
+  if (href === here || routes.has(href)) hrefs.unshift(href);
+}
+// The name is just the first crumb (→ home): same markup, same styles, same active rule.
+hrefs.unshift("/");
+const crumbs = await Promise.all(
+  hrefs.map(async (href) => ({
+    href,
+    name: href === "/" ? "Aarnav Patel" : await titleOf(href),
+    current: href === here,
+  })),
+);
 ---
 
 <nav class="site-nav" aria-label="Site">
-  {back && (
-    <a href={back.href} class="nav-link nav-back">
-      <span class="nav-back-text">Back to: {back.name}</span>
-    </a>
-  )}
+  <ol class="nav-crumbs" aria-label="Breadcrumb">
+    {crumbs.map((c) => (
+      <li class="nav-crumb">
+        <a href={c.href} class="nav-link" aria-current={c.current ? "page" : undefined}>
+          <span class="nav-crumb-text">{c.name}</span>
+        </a>
+      </li>
+    ))}
+  </ol>
 
   <div class="nav-links">
-    <a href="/" class="nav-link" aria-current={here === "/" ? "page" : undefined}>Work</a>
+    <a href="/" class="nav-link nav-work" aria-current={here === "/" ? "page" : undefined}>Work</a>
+    <!-- <a href="/designsystem" class="nav-link" aria-current={here === "/designsystem" ? "page" : undefined}>Design System</a> -->
     <button type="button" class="nav-link" data-about-open>About</button>
   </div>
 </nav>
@@ -119,9 +186,21 @@ if (here !== "/") {
      read elsewhere: things that stick or scroll under the bar
      (ProjectTOC, anchor links, layout min-heights). Change it
      here and all of them follow.
+
+     --nav-link-pad-x is each link's side padding (the hover
+     pill's breathing room). The bar subtracts it from its own
+     padding, so link TEXT — not the invisible pill — sits on
+     the content edge (--grid-inset), the same line as the
+     images and page text. The pill hangs into the margin.
   ============================================= */
   :root {
     --nav-height: 3rem; /* 48px */
+    --nav-link-pad-x: var(--space-3);
+  }
+  @media (max-width: 480px) {
+    :root {
+      --nav-link-pad-x: var(--space-2);
+    }
   }
 
   /* Anchor links (#section) land below the bar, not under it. */
@@ -131,7 +210,7 @@ if (here !== "/") {
 
   /* Page transitions (PageTransitions.astro): the nav is its own
      layer so it stays put on top while the page sheets slide.
-     No crossfade: the new nav (and its Back link) swaps in instantly. */
+     No crossfade: the new nav (and its breadcrumb) swaps in instantly. */
   .site-nav {
     view-transition-name: site-nav;
   }
@@ -150,11 +229,17 @@ if (here !== "/") {
   /* =============================================
      Nav layout
      Full-width bar, same on every page. Sticky (see
-     "Nav tokens"). Side padding = --grid-inset, so the
-     Back link starts on the first image edge and About
-     ends on the last one (homepage + project grid).
+     "Nav tokens"). Side padding = --grid-inset minus the
+     link padding, so the TEXT of the name starts on the
+     content edge (first image / intro / page text) and
+     About's text ends on the last image edge.
      Background: the page color, slightly see-through and
      blurred, so content scrolling under it stays quiet.
+
+     Two groups:
+       .nav-crumbs  left. Name first, then the trail.
+                    Shrinks / truncates when space runs out.
+       .nav-links   right (margin-left: auto), never shrinks.
   ============================================= */
   .site-nav {
     position: sticky;
@@ -164,7 +249,7 @@ if (here !== "/") {
     display: flex;
     align-items: center;
     gap: var(--grid-gutter);
-    padding-inline: var(--grid-inset);
+    padding-inline: calc(var(--grid-inset) - var(--nav-link-pad-x));
     background-color: color-mix(in srgb, var(--color-bg) 85%, transparent);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
@@ -173,13 +258,15 @@ if (here !== "/") {
   .nav-links {
     display: flex;
     gap: var(--grid-gutter);
-    margin-left: auto; /* right edge, with or without a Back link */
+    margin-left: auto; /* right side, with or without crumbs */
+    flex-shrink: 0;
   }
 
   /* =============================================
      Nav links
-     One style for every nav control: Back, Work,
-     About, and the modal's ✕.
+     One style for every nav control: each crumb,
+     Work, Design System, About, the name, and the
+     modal's ✕. Edit here to restyle all of them.
   ============================================= */
   .nav-link {
     appearance: none;
@@ -188,15 +275,15 @@ if (here !== "/") {
     display: inline-flex;
     align-items: baseline;
     gap: 0.3em;
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-2) var(--nav-link-pad-x);
     border-radius: var(--radius-sm);
     background-color: transparent;
 
     font: inherit;
-    font-size: var(--text-small);
+    font-size: var(--text-heading);
     font-weight: var(--weight-medium);
     line-height: 1;
-    color: var(--color-text-secondary);
+    color: var(--color-text-muted);   /* resting */
     text-decoration: none;
     white-space: nowrap;
 
@@ -205,27 +292,105 @@ if (here !== "/") {
       background-color var(--duration-fast) ease;
   }
 
-  .nav-link:hover,
-  .nav-link[aria-current="page"] {
-    color: var(--color-text-primary);
-  }
+  /* HOVER — text darkens + gray pill behind it. */
   .nav-link:hover {
+    color: var(--color-text-primary);
     background-color: var(--color-surface);
   }
 
-  /* Back: same look as Work/About. Long names truncate instead
-     of pushing Work/About off a phone. */
-  .nav-back {
+  /* ACTIVE — the page you're on: last crumb, plus Work /
+     Design System / name when they point at this page.
+     Dark text, no pill (the pill means "you can go here"). */
+  .nav-link[aria-current="page"] {
+    color: var(--color-text-primary);
+  }
+
+  /* KEYBOARD FOCUS — only shows for Tab, not mouse clicks. */
+  .nav-link:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 2px;
+  }
+
+  /* =============================================
+     Crumb styles
+     <ol> of <li class="nav-crumb"><a class="nav-link">.
+     The "/" is CSS (::before on every crumb after the
+     first), so it isn't part of any link and screen
+     readers skip it.
+  ============================================= */
+  .nav-crumbs {
+    display: flex;
+    align-items: center;
+    min-width: 0;          /* lets the trail shrink instead of pushing links off */
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .nav-crumb {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    flex-shrink: 4;        /* parents truncate first… */
+  }
+  .nav-crumb:last-child {
+    flex-shrink: 1;        /* …the current page holds on longest.
+                              Keep these ≥ 1: below 1, flexbox only
+                              absorbs part of the overflow. */
+  }
+  .nav-crumb:not(:first-child) {
+    min-width: 4em;        /* a truncated crumb still shows "BSP…" */
+  }
+  .nav-crumb:first-child {
+    flex-shrink: 0;        /* the name never truncates */
+  }
+
+  /* SEPARATOR — change the character, color or spacing here. */
+  .nav-crumb + .nav-crumb::before {
+    content: "/";
+    flex-shrink: 0;
+    font-size: var(--text-heading);
+    font-weight: var(--weight-medium);
+    line-height: 1;
+    color: var(--color-text-muted);
+  }
+
+  .nav-crumb .nav-link {
     min-width: 0;
   }
-  .nav-back-text {
+  .nav-crumb-text {
+    min-width: 0;
     overflow: hidden;
+    /* overflow: hidden + line-height: 1 clips descenders (g, p, y).
+       Extra room inside the clip box, cancelled outside so the
+       crumb sits exactly where the other links do. */
+    padding-block: 0.2em;
+    margin-block: -0.2em;
     text-overflow: ellipsis;
   }
 
+  /* PHONES — the heading-size bar can't fit, so:
+       ≤640px  nav text drops to --text-small, and the trail
+               collapses to  Aarnav Patel / <current page>
+       ≤480px  tighter padding, and "Work" hides (the name
+               already goes home) */
+  @media (max-width: 640px) {
+    .nav-link,
+    .nav-crumb + .nav-crumb::before {
+      font-size: var(--text-small);
+    }
+    .nav-crumb:not(:first-child):not(:last-child) {
+      display: none;
+    }
+  }
+
   @media (max-width: 480px) {
-    .nav-link {
-      padding-inline: var(--space-2);
+    .site-nav,
+    .nav-links {
+      gap: var(--space-1);
+    }
+    .nav-work {
+      display: none;
     }
   }
 

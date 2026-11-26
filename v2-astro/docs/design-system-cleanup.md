@@ -3,6 +3,11 @@
 A running checklist for the consolidation pass. Nothing here gets deleted while
 any page still depends on it.
 
+**Visual inventory:** `/designsystem` (`src/pages/designsystem.astro`) renders every
+token, text style, component and layout block with live usage counts (scanned at
+build by `src/components/designsystem/audit.ts`). Statuses (system / planned delete /
+one-off / unused / issue) are set there; keep them in sync with this doc.
+
 ---
 
 ## Design tenets (2026-11-16, these override everything below)
@@ -60,7 +65,19 @@ for **both systems (legacy + v2) to coexist**. Cleanup happens in two stages:
    (new classes become the norm, and inline experiments get promoted to classes).
 2. Delete **legacy-only** rules only once no page uses them.
 
-Last updated: 2026-10-11
+Last updated: 2026-11-26
+
+---
+
+## Sync log
+
+`/update-design-system` reads the **last row** to find what changed since the previous
+sync (`git diff <commit>` plus uncommitted work), then appends a row. Newest last.
+
+| Date | Base commit | What was synced / cleaned up |
+|---|---|---|
+| 2026-11-26 | 5ca8cd5 (+ uncommitted) | Nav: breadcrumb replaces "Back to:", name is the first crumb (no special style), links rest at `--color-text-muted`, nav type `--text-heading`, Design System link commented out. Updated /designsystem entries, specimens and token notes. |
+| 2026-11-26 | 5ca8cd5 (+ uncommitted) | Grid: added "The grid: one content edge". Nav text now on `--grid-inset` (`--nav-link-pad-x` hangs into the margin). Fixed the `--col-unit` gap count (desktop cards were 2.5px in); removed the tablet `--col-unit` and card-height copies. |
 
 ---
 
@@ -121,6 +138,34 @@ Root font size: the browser default, so `1rem` = 16px everywhere (px = rem × 16
 The old 75% root (12px desktop) was removed on 2026-11-16 and every rem token was
 rescaled to keep the same pixels. Phone values (type, spacing, page padding) are
 restated in the `@media (max-width: 600px)` block, which sits last in tokens.css.
+
+---
+
+## The grid: one content edge (2026-11-26)
+
+Every page shares **one left and one right content edge**: `--grid-inset` from the
+viewport (`--page-padding-x` + `--gap-grid`; 65px desktop, 17px tablet, 21px phone).
+These line up on it, at every breakpoint:
+
+- nav **text** (the name, and About's last letter on the right)
+- homepage intro text
+- card **images** (the first and last image in each full row)
+- project page blocks: hero, full-width galleries, and every 8/6-col line
+
+**Rule: align the visible thing, not its padding.** Hover pills (nav links, cards) are
+invisible at rest, so their padding **hangs into the margin**: the container subtracts
+the padding so the content lands on the edge. Nav: bar padding =
+`--grid-inset − --nav-link-pad-x`. Cards: `CardGallery` bleeds out by `--gap-grid`.
+Pills that are always visible (`.p-beat-eyebrow`, status chips) keep their **box** on the edge.
+
+Fixed 2026-11-26:
+- Nav link text sat `--space-3` (9px) inside the edge because of the link padding.
+- `--col-unit` subtracted 3 gaps for 3 columns, so desktop rows came up 5px short and
+  centered 2.5px in from the edge. It's now `(100% − (cols − 1) × gap) / cols`, used for
+  card widths and image heights at every breakpoint (dropped the tablet copies).
+
+To check: measure the left and right edges of the items above at 1440, 900 and 375px.
+They should all match `--grid-inset`.
 
 ---
 
@@ -218,15 +263,22 @@ for c in $(grep -oE "^\s*\.p-[a-z0-9-]+" src/layouts/ProjectLayout.astro | tr -d
 
 ## Phase 3: consolidation checklist
 
-### Nav: `src/components/Nav.astro` (done 2026-11-18)
-- [x] One file owns the bar, the "Back to:" link, Work/About, the About modal
+### Nav: `src/components/Nav.astro` (done 2026-11-18, breadcrumb 2026-11-26)
+- [x] One file owns the bar, the breadcrumb, Work/About, the About modal
       and the nav's view-transition layer. Both layouts render `<Nav />` (no props).
-- [x] Back link is automatic: parent = URL one level up (skipping non-pages
-      like `/work`); its name = the parent page's `export const navTitle`.
+- [x] Breadcrumb is automatic (replaced the "Back to:" link 2026-11-26):
+      `Aarnav Patel / BSP Home Page / Competitions`. One crumb per URL level that
+      is a page (skips `/work`); names come from each page's `export const navTitle`
+      (fallback: slug title-cased; `TITLE_OVERRIDES` for unglobbed pages).
       Removed `backHref` / `backLabel` / `activePage` from every page and layout.
+- [x] The name is just the first crumb: same loop, same `.nav-link` styles, same
+      `aria-current` active rule. No `.nav-name` / `.nav-crumb--home` special case.
+- [x] Every bar control is one `.nav-link`: `--text-heading` (`--text-small` ≤640px),
+      weight 500, `--color-text-muted` at rest, primary on hover (+ `--color-surface`
+      pill) and when active. The Design System link is commented out for now.
 - [x] Deleted `--color-nav-bg/-border/-hover-bg`, the duplicated modal markup,
       script and styles in BaseLayout + ProjectLayout, and the nav rules in
-      PageTransitions. Nav uses only `--text-small`, text colors and `--color-surface`.
+      PageTransitions. Nav uses only `--text-heading`/`--text-small`, text colors and `--color-surface`.
 - [x] Nav is an **in-flow sticky header** (`position: sticky`), one full-width bar
       on every page. It takes up its own space, so pages start below it with no
       offset math. Removed `flushTop` (homepage intro no longer sits level with

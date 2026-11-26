@@ -1,0 +1,1198 @@
+---
+/**
+ * designsystem.astro  →  /designsystem
+ * ============================================================
+ * Living inventory of the site's design system: every token,
+ * type style, component and layout block, rendered live with
+ * where it's defined, where it's used, and what we plan to do
+ * with it.
+ *
+ * Usage counts are computed at build time by
+ * src/components/designsystem/audit.ts, so they update on their
+ * own. What you maintain by hand here:
+ *   TOKEN_NOTES  → status + note per token (default: "system")
+ *   the entries  → status + note per class / component (in markup)
+ *
+ * STATUS: system | delete (red) | oneoff | unused | issue
+ * Every entry has an id, so you can point at one in chat:
+ *   /designsystem#p-beat, /designsystem#token--space-4
+ *
+ * This page and src/components/designsystem/ are tooling, NOT part
+ * of the system, and are excluded from every count.
+ * ============================================================
+ */
+import BaseLayout from "../layouts/BaseLayout.astro";
+import ProjectCard from "../components/ProjectCard.astro";
+import CardGallery from "../components/CardGallery.astro";
+import StatusChip from "../components/StatusChip.astro";
+import ProjectTOC from "../components/ProjectTOC.astro";
+import DSEntry, { type Status } from "../components/designsystem/DSEntry.astro";
+import { projects } from "../data/projects";
+import {
+  pages, tokens, tokenGroup, tokenUses, classUses, componentUses, elementUses, patternUses,
+  total, undefinedVars, unusedGlobalClasses, inlineStyles, hardcodedColors, springPresets, fileLabel, codeTokens,
+  type Token, type Use,
+} from "../components/designsystem/audit";
+
+// ProjectLayout's block styles (.p-beat, .p-media, .label …) are global but
+// only load where ProjectLayout is imported. Import it so the specimens below
+// render with the real CSS. (Not rendered: this page uses BaseLayout.)
+import "../layouts/ProjectLayout.astro";
+
+/* =============================================
+   Token notes — edit status / notes here.
+   Anything not listed is "system". A "system" token with 0 uses
+   is shown as "unused" automatically.
+============================================= */
+const TOKEN_NOTES: Record<string, { status: Status; note?: string }> = {
+  "--color-surface-raised": { status: "unused", note: "Comment says “slightly darker surface”, but it's #fff, the same as --color-bg." },
+  "--color-text-inverse":   { status: "delete", note: "On the cleanup list. Nothing uses it." },
+  "--color-accent":         { status: "system", note: "Brand green. Selection, focus ring and link hover only." },
+  "--color-tint-gray":      { status: "system", note: "Default eyebrow color (set via :where). An alias of --color-text-secondary." },
+  "--color-tint-bsp":       { status: "delete", note: "Tenet 3 cuts every tint except red and green, but every BSP page uses .tint-bsp. Pick a replacement first." },
+  "--color-tint-context":   { status: "delete", note: "Tenet 3. Only reachable through .tint-context, which no page uses." },
+  "--color-tint-scope":     { status: "delete", note: "Tenet 3. Only the competitionsv2 Takeaway eyebrow uses it." },
+  "--color-tint-problem":   { status: "system", note: "“Problem red”. One of the two accent colors (tenet 3)." },
+  "--color-tint-goal":      { status: "system", note: "“Solution green”. The name says goal, the tenet says solution: rename to --color-solution?" },
+  "--text-heading":         { status: "system", note: "Statement lines, card titles, the nav bar (desktop)." },
+  "--text-body":            { status: "system" },
+  "--text-small":           { status: "system", note: "UI: captions, eyebrows, the nav bar ≤640px." },
+  "--text-label":           { status: "system", note: "Only reached through the legacy --text-xs alias. Nothing writes var(--text-label) directly yet." },
+  "--text-xs":  { status: "delete", note: "Legacy alias → rename uses to --text-label." },
+  "--text-sm":  { status: "delete", note: "Legacy alias → rename uses to --text-small." },
+  "--text-md":  { status: "delete", note: "Legacy alias → rename uses to --text-body." },
+  "--text-lg":  { status: "delete", note: "Legacy fluid size (old h3). Used by .text-lg and h3." },
+  "--text-xl":  { status: "delete", note: "Legacy fluid size (old h2)." },
+  "--text-2xl": { status: "delete", note: "Legacy fluid size (old h1). Still sizes every legacy page's h1." },
+  "--leading-loose":    { status: "delete", note: "Switch .about-bio to --leading-normal, then delete." },
+  "--weight-light":     { status: "delete", note: "Only the legacy .text-md / .text-sm." },
+  "--weight-bold":      { status: "delete", note: "800. Switch .label and h2 to semibold first." },
+  "--weight-extrabold": { status: "delete" },
+  "--shadow-sm": { status: "delete", note: "No shadows are used anywhere." },
+  "--shadow-md": { status: "delete" },
+  "--shadow-lg": { status: "delete" },
+  "--duration-page": { status: "delete", note: "Page transitions keep their own timing in PageTransitions.astro." },
+  "--ease-in-out":   { status: "delete" },
+  "--label-padding": { status: "delete" },
+  "--space-24": { status: "oneoff", note: "Only .p-detail's margin-top (legacy block)." },
+  "--grid-inset": { status: "system", note: "THE content edge. Nav text, intro text, card images and project blocks all land here. Padding on invisible hover pills hangs outside it." },
+  "--col-unit":   { status: "system", note: "One gallery column: (100% − (cols − 1) × gap) / cols, so a full row fills the gallery exactly." },
+};
+
+/* Token groups, in page order. `kind` picks the preview. */
+const GROUPS: { id: string; title: string; kind: string; list: Token[]; intro?: string; warn?: string }[] = [
+  { id: "colors", title: "Color", kind: "color", list: tokenGroup(/^--color-/),
+    intro: "Surfaces, text colors, the brand accent, and the statement tints." },
+  { id: "type-scale", title: "Type scale", kind: "text", list: ["--text-heading", "--text-body", "--text-small", "--text-label"].map((n) => tokens.find((t) => t.name === n)!).filter(Boolean),
+    intro: "The four sizes (tenet 1). <code>--font-sans</code> is Host Grotesk. Phone values are listed under each value." },
+  { id: "type-legacy", title: "Legacy type sizes", kind: "text", list: tokenGroup(/^--text-(xs|sm|md|lg|xl|2xl)$/),
+    warn: "<b>Planned delete.</b> Rename every use to the four-size scale, then remove the block." },
+  { id: "font", title: "Font, weights & leading", kind: "weight", list: [...tokenGroup(/^--font-/), ...tokenGroup(/^--weight-/), ...tokenGroup(/^--leading-/)],
+    intro: "Target set: 400 / 500 / 600, leading 1.2 (headings) and 1.4 (everything else)." },
+  { id: "spacing", title: "Spacing", kind: "space", list: tokenGroup(/^--space-/),
+    warn: "<b>Tenet 2: this scale gets replaced</b> by a small set of named spacings. The numbers skip (7, 9, 11…), desktop runs smaller than phone, and 768px squeezes 8–16 again." },
+  { id: "radii", title: "Radii", kind: "radius", list: tokenGroup(/^--radius-/) },
+  { id: "shadows", title: "Shadows", kind: "shadow", list: tokenGroup(/^--shadow-/) },
+  { id: "motion", title: "Motion", kind: "motion", list: [...tokenGroup(/^--ease-/), ...tokenGroup(/^--duration-/)],
+    intro: "Hover a row to play it." },
+  { id: "layout-tokens", title: "Layout & grid", kind: "none", list: tokens.filter((t) => /^--(gap-grid|label-padding|page-padding|grid-|gallery-cols|col-unit|nav-height)/.test(t.name)) },
+];
+
+function tokenStatus(t: Token, uses: Use[]): Status {
+  const s = TOKEN_NOTES[t.name]?.status ?? "system";
+  return s === "system" && total(uses) === 0 ? "unused" : s;
+}
+
+const preview = (kind: string, name: string) => {
+  if (kind === "weight") {
+    if (name.startsWith("--leading")) return `line-height: var(${name})`;
+    if (name.startsWith("--font")) return `font-family: var(${name})`;
+    return `font-weight: var(${name})`;
+  }
+  return "";
+};
+
+const shortFile = fileLabel;
+
+/* Stats */
+const activePages = pages.filter((p) => p.active && p.route !== "/designsystem");
+const unusedTokens = tokens.filter((t) => total(tokenUses(t.name)) === 0);
+const deleteTokens = tokens.filter((t) => TOKEN_NOTES[t.name]?.status === "delete");
+const unusedComponents = ["ProjectTOC"].filter((c) => componentUses(c).length === 0);
+
+const STATUS_LABEL: Record<Status, string> = {
+  system: "System", delete: "Planned delete", oneoff: "One-off", unused: "Unused", issue: "Issue",
+};
+
+const IMG = "/images/BestSummerPrograms";
+---
+
+<BaseLayout title="Design System" description="Inventory of every token, type style, component and layout block on the site.">
+<div class="ds">
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="ds-side">
+    <details class="ds-toc" data-ds-toc>
+      <summary>Contents</summary>
+      <nav aria-label="Design system sections">
+        <p class="ds-toc-group">Overview</p>
+        <a href="#overview">Legend & stats</a>
+        <a href="#pages">Pages</a>
+        <p class="ds-toc-group">Foundations</p>
+        {GROUPS.map((g) => <a href={`#${g.id}`}>{g.title}</a>)}
+        <p class="ds-toc-group">Typography</p>
+        <a href="#type-styles">Text styles</a>
+        <a href="#type-legacy-styles">Legacy text styles</a>
+        <p class="ds-toc-group">Components</p>
+        <a href="#nav">Nav</a>
+        <a href="#nav-breadcrumb">Nav breadcrumb</a>
+        <a href="#nav-states">Nav link states</a>
+        <a href="#project-card">ProjectCard</a>
+        <a href="#card-gallery">CardGallery</a>
+        <a href="#status-chip">StatusChip</a>
+        <a href="#about-modal">About modal</a>
+        <a href="#project-toc">ProjectTOC</a>
+        <a href="#page-transitions">Page transitions</a>
+        <a href="#layouts">Layouts</a>
+        <p class="ds-toc-group">Layout blocks</p>
+        <a href="#p-beat">Beat</a>
+        <a href="#media">Media</a>
+        <a href="#page-structure">Header, meta, divider</a>
+        <a href="#legacy-blocks">Legacy blocks</a>
+        <p class="ds-toc-group">Utilities</p>
+        <a href="#tints">Tints & accent text</a>
+        <a href="#text-utils">Color utilities</a>
+        <p class="ds-toc-group">Audit</p>
+        <a href="#one-offs">One-off page styles</a>
+        <a href="#inline-styles">Inline styles</a>
+        <a href="#hardcoded">Hard-coded colors</a>
+        <a href="#unused">Unused</a>
+        <a href="#issues">Issues</a>
+      </nav>
+    </details>
+  </aside>
+
+  <div class="ds-main">
+
+    <!-- ============ OVERVIEW ============ -->
+    <section class="ds-section" id="overview">
+      <p class="ds-kicker">aarnavdesigns.com</p>
+      <h1 class="ds-h1">Design System</h1>
+      <p class="ds-lede">
+        Every token, text style, component and layout block on the site, rendered with the real CSS.
+        Usage counts are scanned from the source at build time, so they stay current.
+        To point at something in chat, use its anchor (e.g. <code>/designsystem#p-beat</code>).
+      </p>
+
+      <div class="ds-legend">
+        <span class="ds-badge ds-badge--system">System</span><span>Part of the system. Keep.</span>
+        <span class="ds-badge ds-badge--delete">Planned delete</span><span>On the cleanup list. The red note says why.</span>
+        <span class="ds-badge ds-badge--oneoff">One-off</span><span>Used in one place only, so it isn't really system. Where is listed.</span>
+        <span class="ds-badge ds-badge--unused">Unused</span><span>Defined, but nothing uses it.</span>
+        <span class="ds-badge ds-badge--issue">Issue</span><span>A bug or an inconsistency.</span>
+        <span class="ds-use ds-use--page">page <b>3</b></span><span>Used 3× on a linked page.</span>
+        <span class="ds-use ds-use--page ds-use--inactive">page <b>3</b></span><span>Used on a page nothing links to (struck through).</span>
+      </div>
+
+      <div class="ds-stats">
+        <div><b>{activePages.length}</b><span>linked pages <small>(of {pages.length})</small></span></div>
+        <div><b>{tokens.length}</b><span>tokens</span></div>
+        <div><b>{deleteTokens.length}</b><span>tokens planned for delete</span></div>
+        <div><b>{unusedTokens.length}</b><span>tokens with 0 uses</span></div>
+        <div><b>{unusedGlobalClasses.length}</b><span>global classes with 0 uses</span></div>
+        <div><b>{inlineStyles.reduce((s, x) => s + total(x.uses), 0)}</b><span>inline styles on pages</span></div>
+      </div>
+    </section>
+
+    <!-- ============ PAGES ============ -->
+    <section class="ds-section" id="pages">
+      <h2 class="ds-h2">Pages</h2>
+      <p class="ds-lede">
+        “Linked” means you can click to it from the homepage (through the nav, <code>projects.ts</code> and page links).
+        Unlinked pages still build and are reachable by URL.
+        Format: <b>v2</b> uses <code>.p-beat</code>, <b>legacy</b> uses <code>.p-detail</code> / <code>.p-section-open</code> with <code>h1–h4</code>.
+      </p>
+      <div class="ds-table-wrap">
+        <table class="ds-table">
+          <thead><tr><th>Route</th><th>Status</th><th>Layout</th><th>Format</th><th>Hero slot</th><th>File</th></tr></thead>
+          <tbody>
+            {pages.filter((p) => p.route !== "/designsystem").map((p) => (
+              <tr class:list={{ "ds-row--delete": !p.active }}>
+                <td><a href={p.route} class="ds-link">{p.route}</a></td>
+                <td>{p.active
+                  ? <span class="ds-badge ds-badge--system">Linked</span>
+                  : <span class="ds-badge ds-badge--delete">Unlinked</span>}</td>
+                <td>{p.layout}</td>
+                <td>{p.format}</td>
+                <td>{p.layout === "ProjectLayout" ? (p.hero ? "yes" : "no") : "—"}</td>
+                <td><code>{p.short}</code></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="ds-note ds-note--delete">
+        <b>Unlinked:</b> <code>about.astro</code> (the nav opens the About <em>modal</em> instead), <code>competitions.astro</code>
+        (replaced by competitionsv2), <code>compare-bookmarks.astro</code> (its hub card is commented out) and <code>marvel.astro</code>
+        (its homepage card is commented out). Decide whether each gets deleted or re-linked; everything they use alone is flagged
+        “Only on unlinked pages” below.
+      </p>
+    </section>
+
+    <!-- ============ FOUNDATIONS (tokens) ============ -->
+    {GROUPS.map((g) => (
+      <section class="ds-section" id={g.id}>
+        <h2 class="ds-h2">{g.title} <span class="ds-file">styles/tokens.css</span></h2>
+        {g.intro && <p class="ds-lede" set:html={codeTokens(g.intro)} />}
+        {g.warn && <p class="ds-note ds-note--delete" set:html={codeTokens(g.warn)} />}
+        <div class="ds-table-wrap">
+          <table class="ds-table ds-table--tokens">
+            <thead><tr><th>Preview</th><th>Token</th><th>Value</th><th>Status</th><th>Used in</th></tr></thead>
+            <tbody>
+              {g.list.map((t) => {
+                const uses = tokenUses(t.name);
+                const status = tokenStatus(t, uses);
+                const note = TOKEN_NOTES[t.name]?.note;
+                return (
+                  <tr class={`ds-row--${status}`} id={`token${t.name}`}>
+                    <td class="ds-prev">
+                      {g.kind === "color" && <span class="ds-swatch" style={`background: var(${t.name})`} />}
+                      {g.kind === "text" && <span class="ds-type-prev" style={`font-size: var(${t.name})`}>Aa</span>}
+                      {g.kind === "weight" && <span class="ds-type-prev" style={preview(g.kind, t.name)}>{t.name.startsWith("--leading") ? <span class="ds-lead-prev">Two lines<br />of text</span> : "Aa"}</span>}
+                      {g.kind === "space" && <span class="ds-space" style={`width: var(${t.name})`} />}
+                      {g.kind === "radius" && <span class="ds-radius" style={`border-radius: var(${t.name})`} />}
+                      {g.kind === "shadow" && <span class="ds-shadow" style={`box-shadow: var(${t.name})`} />}
+                      {g.kind === "motion" && (
+                        <span class="ds-motion"><span class="ds-motion-dot" style={
+                          t.name.startsWith("--ease")
+                            ? `transition-timing-function: var(${t.name}); transition-duration: ${t.name === "--ease-spring" ? "var(--duration-spring)" : "700ms"}`
+                            : `transition-duration: var(${t.name}); transition-timing-function: ease`} /></span>
+                      )}
+                    </td>
+                    <td><code class="ds-token">{t.name}</code>{t.file !== "styles/tokens.css" && <div class="ds-sub">{t.file}</div>}</td>
+                    <td class="ds-val"><code>{t.value}</code>{t.comment && <div class="ds-sub">{t.comment}</div>}{t.overrides.map((o) => <div class="ds-sub"><b>{o.bp}</b> <code>{o.value}</code></div>)}</td>
+                    <td>
+                      <span class={`ds-badge ds-badge--${status}`}>{STATUS_LABEL[status]}</span>
+                      {note && <div class={`ds-sub ds-sub--${status}`} set:html={codeTokens(note)} />}
+                    </td>
+                    <td class="ds-uses">
+                      {uses.length === 0 && <span class="ds-none">nowhere</span>}
+                      {uses.map((u) => (
+                        <span class:list={["ds-use", { "ds-use--page": u.isPage, "ds-use--inactive": u.isPage && !u.active }]}>{shortFile(u.file)} <b>{u.n}</b></span>
+                      ))}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {g.id === "motion" && springPresets.length > 0 && (
+          <p class="ds-lede ds-lede--after">
+            <b>Spring presets</b> (<code>motion/springs.ts</code>, JS physics for the space-bar card jump):
+            {springPresets.map((s) => <span class="ds-chip"><code>{s.name}</code> k{s.stiffness} · c{s.damping} · m{s.mass}<small> {s.note}</small></span>)}
+            Only <code>jelly</code> is used (ProjectCard).
+          </p>
+        )}
+      </section>
+    ))}
+
+    <!-- ============ TYPOGRAPHY ============ -->
+    <section class="ds-section" id="type-styles">
+      <h2 class="ds-h2">Text styles</h2>
+      <p class="ds-lede">The classes and elements that actually set type on pages. The four-size scale is the target; these are what exists.</p>
+
+      <DSEntry id="p-beat-heading" name=".p-beat-heading" status="system"
+        defined="layouts/ProjectLayout.astro → BEAT"
+        uses={classUses("p-beat-heading")}
+        note="--text-heading, weight 500, leading tight, secondary color. Written as <code>&lt;h2&gt;</code> everywhere, so <b>no v2 page has an h1</b> (see Issues).">
+        <h2 class="p-beat-heading">The database content outgrew its design, <span class="tint-problem">isolating users from new content.</span></h2>
+      </DSEntry>
+
+      <DSEntry id="p-beat-body" name=".p-beat-body" status="system"
+        defined="layouts/ProjectLayout.astro → BEAT"
+        uses={classUses("p-beat-body")}
+        note="--text-body, secondary color. Paragraphs inside get --space-4 between them.">
+        <div class="p-beat-body"><p>Our database grew from 50 to 500+ programs, a new 175+ competitions database, and plans to add more verticals.</p><p>A second paragraph sits --space-4 below.</p></div>
+      </DSEntry>
+
+      <DSEntry id="p-beat-eyebrow" name=".p-beat-eyebrow" status="system"
+        defined="styles/typography.css → Eyebrow pill"
+        uses={classUses("p-beat-eyebrow")}
+        note="Pill, --text-small. Gray by default; a tint class colors it. Uses <code>font-weight: bold</code> (700) and <code>border-radius: 4px</code>, both outside the tokens.">
+        <div class="ds-row">
+          <p class="p-beat-eyebrow">Context</p>
+          <p class="p-beat-eyebrow tint-problem">Problem</p>
+          <p class="p-beat-eyebrow tint-goal">Solution</p>
+          <p class="p-beat-eyebrow tint-bsp">BestSummerPrograms</p>
+          <p class="p-beat-eyebrow tint-scope">Takeaway</p>
+          <p class="p-beat-eyebrow tint-context">Context tint</p>
+        </div>
+      </DSEntry>
+
+      <DSEntry id="p" name="p" status="system"
+        defined="styles/typography.css"
+        note="Every paragraph: --text-md (= body), regular, secondary color. Used on every page.">
+        <p>Fields like deadlines and costs often had multiple values or conditions for competitions.</p>
+      </DSEntry>
+
+      <DSEntry id="label" name=".label" status="system"
+        defined="layouts/ProjectLayout.astro → TYPOGRAPHY UTILITIES"
+        uses={classUses("label")}
+        note="Uppercase, muted, 12px, weight 800 (--weight-bold, planned delete). On v2 pages it only titles the meta grid (Role / Skills / Team); on legacy pages it's the section eyebrow. AboutModal has its own scoped copy (semibold, different margin).">
+        <p class="label">Role</p>
+      </DSEntry>
+
+      <DSEntry id="caption" name=".caption" status="system"
+        defined="layouts/ProjectLayout.astro → TYPOGRAPHY UTILITIES"
+        uses={classUses("caption")}
+        note="--text-small, muted, centered, under media. Most captions wrap their text in &lt;strong&gt;.">
+        <p class="caption"><strong>Shortened banner and surfaced key info.</strong></p>
+        <p class="caption">Without strong</p>
+      </DSEntry>
+
+      <DSEntry id="link" name="a.link" status="system"
+        defined="styles/typography.css → Link styles"
+        uses={classUses("link")}
+        note="Dotted underline, accent green on hover. Only the About modal (and the unlinked about page) use it. Meta-row and header links have their own solid-underline rules in ProjectLayout instead.">
+        <a href="#link" class="link">Email</a>
+      </DSEntry>
+
+      <DSEntry id="intro" name=".intro" status="oneoff"
+        defined="pages/index.astro (scoped)"
+        uses={classUses("intro")}
+        note="The homepage intro sentence. Plain body text, one gallery column wide.">
+        <p class="ds-intro-copy">Aarnav is a product designer who makes joyful interactive experiences across entertainment and education platforms.</p>
+      </DSEntry>
+
+      <DSEntry id="card-type" name=".card-title / .card-subtitle" status="issue"
+        defined="components/ProjectCard.astro (scoped)"
+        note="Title: --text-heading semibold, primary. Subtitle: <b>font-size: var(--text-subheading)</b>, a token that doesn't exist, so it falls back to the inherited 15px. Either add --text-subheading (a stated fifth size) or switch to --text-small / --text-body. See the live cards under ProjectCard." />
+
+      <DSEntry id="nav-link-type" name=".nav-link" status="system"
+        defined="components/Nav.astro (scoped)"
+        note="--text-heading (--text-small ≤640px), weight 500. Muted at rest → primary on hover with a surface pill; primary when active. Also styles the modal ✕. States are under Components → .nav-link states." />
+    </section>
+
+    <section class="ds-section" id="type-legacy-styles">
+      <h2 class="ds-h2">Legacy text styles</h2>
+      <p class="ds-note ds-note--delete"><b>Planned delete.</b> Element-level heading sizes go away (headings become semantic only, classes set the look), plus the old utility sizes. Legacy pages still depend on h1–h4.</p>
+
+      <DSEntry id="h1" name="h1" status="issue" compact
+        defined="styles/typography.css"
+        uses={elementUses("h1")}
+        note="--text-2xl (fluid 24→42px), semibold, primary. Plan: reset to inherit and make the v2 header statement the page's h1.">
+        <h1>Podpocalypse</h1>
+      </DSEntry>
+      <DSEntry id="h2" name="h2" status="delete" compact
+        defined="styles/typography.css"
+        uses={elementUses("h2")}
+        note="--text-xl, weight 800. v2 pages write h2 but .p-beat-heading overrides it, so most of these counts are v2 statements, not this style.">
+        <h2>Play is better shared.</h2>
+      </DSEntry>
+      <DSEntry id="h3" name="h3" status="delete" compact
+        defined="styles/typography.css"
+        uses={elementUses("h3")}
+        note="--text-lg, semibold. The .p-detail heading on legacy pages.">
+        <h3>Data was too long and inconsistent</h3>
+      </DSEntry>
+      <DSEntry id="h4" name="h4" status="delete" compact
+        defined="styles/typography.css"
+        uses={elementUses("h4")}
+        note="--text-sm, regular. Used as the <em>value</em> text in every .p-meta-grid (Role / Skills / Team), including v2 pages. Swap for &lt;p&gt; before deleting.">
+        <h4>Sole Product Designer</h4>
+      </DSEntry>
+      {[
+        ["text-xl", "--text-xl, semibold"],
+        ["text-lg", "--text-lg, semibold"],
+        ["text-md", "--text-md, light (300)"],
+        ["text-sm", "--text-sm, light (300)"],
+        ["text-xs", "--text-xs, uppercase, tracked"],
+      ].map(([c, d]) => (
+        <DSEntry id={c} name={`.${c}`} status="delete" compact
+          defined="styles/typography.css → Legacy utility text classes"
+          uses={classUses(c)} note={d}>
+          <p class={c}>The quick brown fox</p>
+        </DSEntry>
+      ))}
+    </section>
+
+    <!-- ============ COMPONENTS ============ -->
+    <section class="ds-section" id="components">
+      <h2 class="ds-h2" id="nav">Components</h2>
+
+      <DSEntry name={"<Nav />"} status="system"
+        defined="components/Nav.astro"
+        uses={componentUses("Nav")}
+        note="Sticky full-width bar, live at the top of this page. Left: the breadcrumb, always starting with “Aarnav Patel” (→ home). Right: Work / About, evenly spaced with --grid-gutter (a Design System link is in the markup but commented out). Also owns the About modal and its own view-transition layer. Exposes <code>--nav-height</code>. Link <b>text</b> sits on <code>--grid-inset</code>: the bar subtracts <code>--nav-link-pad-x</code>, so the hover pill hangs into the margin. Styling how-to (hover, active, separator, phones) is in the comment at the top of Nav.astro." />
+
+      <DSEntry id="nav-breadcrumb" name=".nav-crumbs  (breadcrumb)" status="system"
+        defined="components/Nav.astro → Breadcrumb (logic) · Crumb styles (CSS)"
+        note="<b>Aarnav Patel / BSP Home Page / Competitions</b>. One crumb per URL level that has a page (“/work” is skipped), ending on the current page. Every crumb is its own link, the name included: it is the first crumb, rendered by the same loop with the same styles, so it is muted unless you are on the homepage. The “/” is CSS (<code>::before</code>, --color-text-muted) so it isn't clickable. Names come from each page's <code>export const navTitle</code> (fallback: the URL slug title-cased; unglobbable pages use <code>TITLE_OVERRIDES</code>). Long trails truncate parents first, then the current page; the name never truncates. ≤640px: collapses to <b>Aarnav Patel / current page</b> at --text-small. ≤480px: “Work” hides (the name already goes home).">
+        <div class="ds-nav-specimen">
+          <span>Aarnav Patel</span><span class="ds-nav-sep">/</span><span>BSP Home Page</span><span class="ds-nav-sep">/</span><span class="ds-nav-current">Competitions</span>
+          <span class="ds-nav-right"><span>Work</span><span>About</span></span>
+        </div>
+      </DSEntry>
+
+      <DSEntry id="nav-states" name=".nav-link  states" status="system"
+        defined="components/Nav.astro → Nav links"
+        note="One style for every control in the bar (name, crumbs, Work, About, modal ✕). <b>Rest:</b> --color-text-muted. <b>Hover:</b> --color-text-primary + --color-surface pill. <b>Active</b> (<code>aria-current=&quot;page&quot;</code>: the last crumb, so the name on the homepage, and Work on the homepage): --color-text-primary, no pill. <b>Focus</b> (keyboard only): 2px primary outline. The name has no special style.">
+        <div class="ds-nav-specimen">
+          <span>Rest</span><span class="ds-nav-hover">Hover</span><span class="ds-nav-current">Active</span><span class="ds-nav-focus">Focus</span>
+        </div>
+      </DSEntry>
+
+      <DSEntry id="project-card" name={"<ProjectCard />"} status="system"
+        defined="components/ProjectCard.astro · content in data/projects.ts"
+        uses={componentUses("ProjectCard")}
+        note="Props: title, subtitle, tags, href, image, mediaType (image | video), size (square | wide), locked, status. Hover: image zooms, tag pills fade in. Space bar: every card jumps (springs.ts). Below: the first three cards from projects.ts (wide + shipped, square, locked + in construction).">
+        <div class="ds-gallery-frame">
+          <CardGallery>
+            {projects.slice(0, 3).map((p) => (
+              <ProjectCard title={p.title} subtitle={p.subtitle} tags={p.tags} href={p.href} image={p.image}
+                mediaType={p.mediaType} size={p.size} locked={p.locked} status={p.status} />
+            ))}
+          </CardGallery>
+        </div>
+        <Fragment slot="after">
+          <p class="ds-note ds-note--oneoff">
+            <b>Card tag pill</b> (<code>.card-tag</code>) is the third copy of the same pill: <code>.tag</code> (unused) and the
+            <code>.p-not-mine</code> label repeat it line for line. One pill class would cover all three.
+          </p>
+        </Fragment>
+      </DSEntry>
+
+      <DSEntry id="card-gallery" name={"<CardGallery />"} status="system"
+        defined="components/CardGallery.astro · columns: --gallery-cols / --col-unit"
+        uses={componentUses("CardGallery")}
+        note="Centered, wrapping flex row of ProjectCards. Homepage and the BSP hub; on project pages it sits on the full-width (hero) zone. Live in the ProjectCard specimen above." />
+
+      <DSEntry id="status-chip" name={"<StatusChip />"} status="system"
+        defined="components/StatusChip.astro · status set in projects.ts"
+        uses={componentUses("StatusChip")}
+        note="Icon-only square at rest, label springs open when its card is hovered (--ease-spring). Hover each chip. Its colors are hard-coded hex per variant, not tokens.">
+        <div class="ds-row">
+          {(["shipped", "in-construction", "coming-soon"] as const).map((s) => (
+            <div class="card-wrapper ds-chip-host"><StatusChip status={s} /><code>{s}</code></div>
+          ))}
+        </div>
+      </DSEntry>
+
+      <DSEntry id="about-modal" name={"About modal  (Nav + <AboutModal />)"} status="system"
+        defined="components/Nav.astro → About modal (frame) · components/AboutModal.astro (content)"
+        uses={componentUses("AboutModal")}
+        note="The site's only modal: centered panel on desktop, bottom sheet ≤640px. Frame styles live in Nav, content in AboutModal. AboutModal redefines <code>.label</code>, <code>.p-section-open</code>, <code>.p-meta-grid</code> and <code>.p-divider</code> as scoped copies, and carries dead rules (see One-offs).">
+        <button type="button" class="ds-button" data-ds-open-about>Open the About modal</button>
+      </DSEntry>
+
+      <DSEntry id="project-toc" name={"<ProjectTOC />"} status="unused"
+        defined="components/ProjectTOC.astro"
+        uses={componentUses("ProjectTOC")}
+        note="Sticky table of contents. Not rendered since the 8-col layout removed the sidebar. ProjectLayout still accepts a <code>tocItems</code> prop and every case study still passes one, for nothing. Live sample (≥1001px only):">
+        <div class="ds-toc-sample">
+          <ProjectTOC items={[{ id: "colors", label: "Color" }, { id: "spacing", label: "Spacing" }, { id: "project-card", label: "ProjectCard" }]} />
+        </div>
+      </DSEntry>
+
+      <DSEntry id="page-transitions" name={"<PageTransitions />"} status="system"
+        defined="components/PageTransitions.astro · docs/page-transitions.md"
+        uses={componentUses("PageTransitions")}
+        note="Behavior only, no visuals: cross-document view transitions where each URL depth is a sheet. Deeper slides up, shallower slides down. Keeps its own timing (560ms, custom curve), not the motion tokens." />
+
+      <DSEntry id="layouts" name="BaseLayout / ProjectLayout" status="system"
+        defined="layouts/BaseLayout.astro · layouts/ProjectLayout.astro"
+        note="<b>BaseLayout</b>: homepage (and this page). <code>&lt;main&gt;</code> is a margin grid; <code>.full-bleed</code> breaks out (unused). <b>ProjectLayout</b>: every case study. 8 columns: text cols 3–6, media 2–7, hero full. Slots: <code>header</code>, <code>meta</code>, <code>hero</code>, default. Both duplicate the whole &lt;head&gt; (fonts, favicons); only BaseLayout has OG tags and the video autoplay script.">
+        <div class="ds-grid-demo" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => <span>{i + 1}</span>)}
+          <div class="ds-zone ds-zone--hero">hero · CardGallery (1–8)</div>
+          <div class="ds-zone ds-zone--media">.p-media / -2col / -3col (2–7)</div>
+          <div class="ds-zone ds-zone--text">text: beats, meta, dividers, .p-narrow (3–6)</div>
+        </div>
+      </DSEntry>
+    </section>
+
+    <!-- ============ LAYOUT BLOCKS ============ -->
+    <section class="ds-section" id="p-beat">
+      <h2 class="ds-h2">Beat <span class="ds-file">layouts/ProjectLayout.astro</span></h2>
+
+      <DSEntry name=".p-beat" status="system"
+        defined="layouts/ProjectLayout.astro → BEAT"
+        uses={classUses("p-beat")}
+        note="The one text block for v2 case studies: eyebrow → heading → body, stacked (8px, then 24px). Replaces .p-detail and .p-section-open.">
+        <div class="p-beat">
+          <p class="p-beat-eyebrow tint-goal">Solution</p>
+          <h2 class="p-beat-heading">A <span class="tint-goal">broader navigation</span> system and <span class="tint-goal">specialized filtering</span> experience.</h2>
+          <div class="p-beat-body"><p>Surfacing a site-wide search bar for direct navigation across databases.</p></div>
+        </div>
+      </DSEntry>
+    </section>
+
+    <section class="ds-section" id="media">
+      <h2 class="ds-h2">Media <span class="ds-file">layouts/ProjectLayout.astro → MEDIA</span></h2>
+
+      <DSEntry id="p-media" name=".p-media" status="system"
+        uses={classUses("p-media")}
+        note="One image or video, cols 2–7, rounded (--radius-md) with a 2px border-color outline. Bottom margin --space-16.">
+        <div class="p-media">
+          <img src={`${IMG}/Competitions_Landing.png`} alt="" loading="lazy" />
+          <p class="caption"><strong>Caption under the media</strong></p>
+        </div>
+      </DSEntry>
+
+      <DSEntry id="p-media-2col" name=".p-media-2col" status="system"
+        uses={classUses("p-media-2col")}
+        note="Two-up grid, --grid-gutter gap. Stays two-up on phones.">
+        <div class="p-media-2col">
+          <div class="p-not-mine"><img src={`${IMG}/Nav/Nav_OverallBefore2.png`} alt="" loading="lazy" /><p class="caption">Before</p></div>
+          <div><img src={`${IMG}/Nav/Nav_OverallAfter2.png`} alt="" loading="lazy" /><p class="caption">After</p></div>
+        </div>
+      </DSEntry>
+
+      <DSEntry id="p-media-3col" name=".p-media-3col" status="system"
+        uses={classUses("p-media-3col")}
+        note="Three-up grid (two-up ≤640px). Only legacy pages use it. Open question: does v2 need it?">
+        <div class="p-media-3col">
+          <img src={`${IMG}/Illustration/Illustration_Problem1.png`} alt="" loading="lazy" />
+          <img src={`${IMG}/Illustration/Illustration_Problem2.png`} alt="" loading="lazy" />
+          <img src={`${IMG}/Nav/Goal_Diagram.png`} alt="" loading="lazy" />
+        </div>
+      </DSEntry>
+
+      <DSEntry id="p-not-mine" name=".p-not-mine" status="system"
+        uses={classUses("p-not-mine")}
+        note="Pins a pill on the image's top-left. The class says “not mine” but the pill reads <b>“Previous Design”</b>. Rename one so they match.">
+        <div class="p-not-mine ds-narrow-media p-media"><img src={`${IMG}/CompetitionsPage_Old1.png`} alt="" loading="lazy" /></div>
+      </DSEntry>
+
+      <DSEntry id="p-no-outline" name=".p-no-outline" status="system" compact
+        uses={classUses("p-no-outline")}
+        note="Modifier on any media block: drops the image outline. One use on navigation-redesign is on a bare div with no media class, where it does nothing." />
+
+      <DSEntry id="p-narrow" name=".p-narrow" status="oneoff" compact
+        uses={classUses("p-narrow")}
+        note="Modifier: keeps a media block on the text columns (3–6). Only navigation-redesign uses it." />
+
+      <DSEntry id="p-media-ph" name=".p-media-ph" status="unused"
+        uses={classUses("p-media-ph")}
+        note="Draft-only gray placeholder for media while sketching. Should be 0 on published pages, which it is.">
+        <div class="p-media-ph ds-narrow-media">Hero shot</div>
+      </DSEntry>
+    </section>
+
+    <section class="ds-section" id="page-structure">
+      <h2 class="ds-h2">Header, meta, divider</h2>
+
+      <DSEntry id="p-header" name={'.p-header  +  slot="header"'} status="system"
+        uses={classUses("p-header")}
+        note="The title block. On v2 pages it holds one .p-beat; on legacy pages an h1 + intro p. <code>.p-header h1</code> adds padding under the title." />
+
+      <DSEntry id="hero-slot" name={'slot="hero"'} status="system" compact
+        uses={patternUses(/slot="hero"/, (f) => f.isPage)}
+        note="Full-width (8 col) top image. navigation-redesign has it commented out. Not yet on podpocalypse, nirvananoir, stream-predicts or marvel (their first image is a .p-media)." />
+
+      <DSEntry id="p-meta-grid" name={'.p-meta-grid  +  slot="meta"'} status="system"
+        uses={classUses("p-meta-grid")}
+        note="Role / Skills / Team row, three columns (two ≤640px). Labels are .label, values are <code>&lt;h4&gt;</code> (legacy, planned delete), and the Team column on BSP pages is bare text, so it renders in a different style from the other two columns. podpocalypse overrides its columns inline.">
+        <div class="p-meta-grid">
+          <div><p class="label">Role</p><h4>Sole Product Designer</h4></div>
+          <div><p class="label">Skills</p><h4>Product Design<br />UIUX Design</h4></div>
+          <div><p class="label">Team</p>Ethan Huang<br />Saul Lelchuk</div>
+        </div>
+      </DSEntry>
+
+      <DSEntry id="p-divider" name=".p-divider" status="system"
+        uses={classUses("p-divider")}
+        note="3px border-color rule. AboutModal's scoped copy is 2px.">
+        <hr class="p-divider" />
+      </DSEntry>
+
+      <DSEntry id="p-flow" name=".p-flow" status="oneoff" compact
+        uses={classUses("p-flow")}
+        note="Put on an extra wrapper so its children keep their grid zones. Only nirvananoir's password-protected block uses it." />
+    </section>
+
+    <section class="ds-section" id="legacy-blocks">
+      <h2 class="ds-h2">Legacy blocks</h2>
+
+      <DSEntry id="p-detail" name=".p-detail" status="delete"
+        uses={classUses("p-detail")}
+        note="Legacy text block: .label + h3 + p, margin-top --space-24. The BSP pages replaced it with .p-beat; the other case studies still use it. Delete once they convert (or rename, per the cleanup doc).">
+        <div class="p-detail">
+          <p class="label">Design Goal</p>
+          <h3>Clearer information hierarchy for pages</h3>
+          <p>Redesigned page layouts to surface the most relevant information first.</p>
+        </div>
+      </DSEntry>
+
+      <DSEntry id="p-section-open" name=".p-section-open" status="delete"
+        uses={classUses("p-section-open")}
+        note="Legacy major-section opener (.label + h2). Only legacy pages. AboutModal reuses the name for an unrelated scoped rule.">
+        <div class="p-section-open">
+          <p class="label">Case Study</p>
+          <h2>Character Select</h2>
+        </div>
+      </DSEntry>
+
+      <DSEntry id="p-wip" name=".p-wip" status="delete" compact
+        uses={classUses("p-wip")}
+        note="“More documentation coming” placeholder. Pages write <code>&lt;h2 class=&quot;p-beat-heading&quot;&gt;More to come...&lt;/h2&gt;</code> instead." />
+
+      <DSEntry id="tag" name=".tag / .tag-row" status="delete"
+        uses={classUses("tag")}
+        note="Header pill tags. Nothing uses them; same style as .card-tag.">
+        <div class="tag-row"><span class="tag">Product Design</span><span class="tag">UIUX</span></div>
+      </DSEntry>
+
+      <DSEntry id="full-bleed" name=".full-bleed" status="unused" compact
+        defined="layouts/BaseLayout.astro"
+        uses={classUses("full-bleed")}
+        note="Makes a BaseLayout section span edge to edge. Documented in BaseLayout but nothing uses it." />
+    </section>
+
+    <!-- ============ UTILITIES ============ -->
+    <section class="ds-section" id="tints">
+      <h2 class="ds-h2">Tints & accent text <span class="ds-file">styles/typography.css</span></h2>
+      <p class="ds-lede">Color a run of text, or an eyebrow pill. Tenet 3 keeps only <b>problem red</b> and <b>solution green</b>.</p>
+
+      <DSEntry id="tint-problem" name=".tint-problem" status="system" compact uses={classUses("tint-problem")}>
+        <p>The new data was incompatible, <span class="tint-problem">overcomplicating key information.</span></p>
+      </DSEntry>
+      <DSEntry id="tint-goal" name=".tint-goal" status="system" compact uses={classUses("tint-goal")}
+        note="Solution green. Called “goal” here, “solution” everywhere else.">
+        <p><span class="tint-goal">A new page format and component system</span> that's more glanceable.</p>
+      </DSEntry>
+      <DSEntry id="text-problem" name=".text-problem / .text-solution" status="unused" compact uses={classUses("text-problem")}
+        note="The new “plain color, no pill” accent classes (2026-11-16). They do exactly what <code>.tint-problem</code> / <code>.tint-goal</code> do on a span, and pages use the tint versions. Keep one pair.">
+        <p><span class="text-problem">Problem red</span> · <span class="text-solution">Solution green</span></p>
+      </DSEntry>
+      <DSEntry id="tint-bsp" name=".tint-bsp" status="delete" compact uses={classUses("tint-bsp")}
+        note="Tenet 3 cuts it, but every BSP page uses it for the brand eyebrow and highlighted phrases. Needs a decision (brand token? plain text?) before deleting.">
+        <p><span class="tint-bsp"><strong>BestSummerPrograms</strong> is an open source database</span> for families.</p>
+      </DSEntry>
+      <DSEntry id="tint-scope" name=".tint-scope" status="delete" compact uses={classUses("tint-scope")}
+        note="Tenet 3. One use: the Takeaway eyebrow on competitionsv2.">
+        <p class="p-beat-eyebrow tint-scope">Takeaway</p>
+      </DSEntry>
+      <DSEntry id="tint-context" name=".tint-context" status="delete" compact uses={classUses("tint-context")} note="Tenet 3." >
+        <p class="p-beat-eyebrow tint-context">Context</p>
+      </DSEntry>
+      <DSEntry id="tint-gray" name=".tint-gray / .tint" status="unused" compact uses={classUses("tint-gray")}
+        note="Gray is already the eyebrow default, and the bare .tint class (for <code>style=&quot;--tint: …&quot;</code>) is never used." />
+    </section>
+
+    <section class="ds-section" id="text-utils">
+      <h2 class="ds-h2">Color utilities <span class="ds-file">styles/typography.css</span></h2>
+      {[
+        ["text-primary", "--color-text-primary"],
+        ["text-secondary", "--color-text-secondary"],
+        ["text-muted", "--color-text-muted"],
+        ["text-accent", "--color-accent"],
+      ].map(([c, t]) => (
+        <DSEntry id={c} name={`.${c}`} status="delete" compact uses={classUses(c)}
+          note={`Sets color: var(${t}). Nothing uses it.${c === "text-muted" ? " (The cleanup doc says AboutModal uses it; it doesn't anymore.)" : ""}`}>
+          <p class={c}>The quick brown fox</p>
+        </DSEntry>
+      ))}
+    </section>
+
+    <!-- ============ AUDIT ============ -->
+    <section class="ds-section" id="one-offs">
+      <h2 class="ds-h2">One-off page styles</h2>
+      <p class="ds-lede">Styles written inside a single page or component's <code>&lt;style&gt;</code> that aren't shared. Not part of the system.</p>
+
+      <DSEntry id="youtube-embed" name=".youtube-embed / .nn-youtube" status="oneoff"
+        uses={[...classUses("youtube-embed"), ...classUses("nn-youtube")]}
+        note="The same 16:9 rounded YouTube iframe rule, written twice under two names (marvel, nirvananoir). If embeds stay, make it one .p-media child rule." />
+
+      <DSEntry id="nn-pw" name=".nn-pw-gate / -form / -row / -error, .nn-protected" status="oneoff"
+        uses={classUses("nn-pw-gate")}
+        note="nirvananoir's password gate: its own input and button styles (the site's only form controls) and <code>color: white</code>. The password is in the page's client-side script, so anyone can read it in the source; it hides content, it doesn't protect it." />
+
+      <DSEntry id="about-modal-css" name="AboutModal scoped CSS" status="issue"
+        defined="components/AboutModal.astro"
+        note="Redefines <code>.label</code>, <code>.p-section-open</code>, <code>.p-meta-grid</code>, <code>.p-divider</code> with different values from ProjectLayout. Dead rules (no matching markup): <code>.p-meta-grid</code>, <code>.p-divider</code>, <code>.about-experience</code>, <code>.experience-row</code>, <code>.row-rule</code>, <code>.about-inner</code>, <code>.about-photo</code>. The bio is an <code>&lt;h3&gt;</code> with an inline font-weight span." />
+
+      <DSEntry id="about-page-css" name="about.astro page CSS" status="delete"
+        uses={classUses("about-inner")}
+        note="<code>.about</code>, <code>.about-inner</code>, <code>.about-photo</code>, <code>.about-content</code>, <code>.about-bio</code>, <code>.about-links</code>, <code>.experience-row</code>, <code>hr</code>. The page is unlinked (the nav opens the modal), so this goes with it." />
+    </section>
+
+    <section class="ds-section" id="inline-styles">
+      <h2 class="ds-h2">Inline styles on pages</h2>
+      <p class="ds-lede">Every <code>style="…"</code> on a page. Rule from the cleanup doc: a pattern that hits 3 uses becomes a class.</p>
+      <div class="ds-table-wrap">
+        <table class="ds-table">
+          <thead><tr><th>Style</th><th>Count</th><th>Where</th></tr></thead>
+          <tbody>
+            {inlineStyles.map((s) => (
+              <tr class:list={{ "ds-row--oneoff": total(s.uses) === 1, "ds-row--delete": s.uses.every((u) => !u.active) }}>
+                <td><code>{s.style}</code></td>
+                <td>{total(s.uses)}</td>
+                <td class="ds-uses">{s.uses.map((u) => <span class:list={["ds-use ds-use--page", { "ds-use--inactive": !u.active }]}>{shortFile(u.file)} <b>{u.n}</b></span>)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="ds-section" id="hardcoded">
+      <h2 class="ds-h2">Hard-coded colors</h2>
+      <p class="ds-lede">Raw hex / rgb / named colors in CSS outside <code>tokens.css</code>. Candidates for tokens, or for a shared overlay value.</p>
+      <div class="ds-table-wrap">
+        <table class="ds-table">
+          <thead><tr><th>Preview</th><th>Value</th><th>Where</th></tr></thead>
+          <tbody>
+            {hardcodedColors.map((c) => (
+              <tr>
+                <td class="ds-prev"><span class="ds-swatch" style={`background: ${c.value}`} /></td>
+                <td><code>{c.value}</code></td>
+                <td class="ds-uses">{c.uses.map((u) => <span class:list={["ds-use", { "ds-use--page": u.isPage, "ds-use--inactive": u.isPage && !u.active }]}>{shortFile(u.file)} <b>{u.n}</b></span>)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="ds-section" id="unused">
+      <h2 class="ds-h2">Unused</h2>
+      <p class="ds-lede">Computed at build time: defined, but zero uses anywhere in <code>src/</code>.</p>
+
+      <h3 class="ds-h3">Tokens ({unusedTokens.length})</h3>
+      <div class="ds-chips">
+        {unusedTokens.map((t) => <a class="ds-chip ds-chip--unused" href={`#token${t.name}`}><code>{t.name}</code></a>)}
+      </div>
+
+      <h3 class="ds-h3">Global classes ({unusedGlobalClasses.length})</h3>
+      <div class="ds-chips">
+        {unusedGlobalClasses.map((c) => <span class="ds-chip ds-chip--unused"><code>.{c.name}</code> <small>{c.file.replace(/^(styles|layouts)\//, "")}</small></span>)}
+      </div>
+
+      <h3 class="ds-h3">Components ({unusedComponents.length})</h3>
+      <div class="ds-chips">
+        {unusedComponents.map((c) => <a class="ds-chip ds-chip--unused" href="#project-toc"><code>&lt;{c} /&gt;</code></a>)}
+      </div>
+    </section>
+
+    <section class="ds-section" id="issues">
+      <h2 class="ds-h2">Issues</h2>
+
+      {undefinedVars.length > 0 && (
+        <DSEntry id="undefined-vars" name="Undefined tokens" status="issue"
+          uses={undefinedVars.flatMap((v) => v.uses)}
+          note={`Referenced with var() but never defined: ${undefinedVars.map((v) => `<code>${v.name}</code>`).join(", ")}. The browser silently falls back to the inherited value.`} />
+      )}
+
+      <ol class="ds-issues">
+        <li><b>No h1 on v2 pages.</b> Every BSP page's header statement is an <code>&lt;h2 class="p-beat-heading"&gt;</code>, and competitionsv2's h1 is commented out. Bad for SEO and screen readers.</li>
+        <li><b>Wrong page title.</b> <code>ui-illustrations.astro</code> passes <code>title="Best Summer Programs — Compare and Bookmarks"</code>, so its browser tab and search title say Compare and Bookmarks.</li>
+        <li><b>Three copies of one pill.</b> <code>.card-tag</code> (ProjectCard), <code>.tag</code> (ProjectLayout, unused) and <code>.p-not-mine::before</code> share the same padding, radius, size and weight, written out three times.</li>
+        <li><b>Two link styles.</b> <code>a.link</code> (dotted, accent hover) vs <code>.p-meta-row a</code> / <code>.p-header a</code> (solid underline, primary hover). The last two are identical rules written twice.</li>
+        <li><b>Two eyebrows.</b> v2 uses the <code>.p-beat-eyebrow</code> pill; <code>.label</code> (uppercase, 800 weight) still titles the meta grid on the same pages.</li>
+        <li><b>Values outside the tokens.</b> Eyebrow: <code>font-weight: bold</code> and <code>border-radius: 4px</code>. StatusChip: six hex colors. Pills and the modal: raw <code>rgba()</code> overlays.</li>
+        <li><b><code>tocItems</code> is passed for nothing.</b> Every ProjectLayout page passes it; ProjectLayout ignores it since ProjectTOC stopped rendering.</li>
+        <li><b>Two layouts, two &lt;head&gt;s.</b> Project pages have no canonical URL or OG / link-preview tags, and no mobile video-autoplay observer (BaseLayout only).</li>
+        <li><b>Every page loads every page's CSS.</b> Nav.astro globs all pages to find each breadcrumb's name, and Astro bundles the CSS of everything globbed, so the homepage ships ProjectLayout and every case study's styles. Fix: put <code>navTitle</code> somewhere that isn't the page module (e.g. a small routes map), or glob with <code>?raw</code>. (This page is excluded from the glob for that reason.)</li>
+        <li><b><code>&lt;div class="p-no-outline"&gt;</code> with no media class</b> on navigation-redesign (Problem section): the modifier does nothing there, and the image falls outside the media zone.</li>
+      </ol>
+    </section>
+
+  </div>
+</div>
+</BaseLayout>
+
+<script>
+  // Sidebar: open on desktop, collapsed on phones.
+  const toc = document.querySelector<HTMLDetailsElement>("[data-ds-toc]");
+  if (toc) toc.open = window.matchMedia("(min-width: 901px)").matches;
+
+  // "Open the About modal" → press the nav's About button.
+  document.querySelector("[data-ds-open-about]")?.addEventListener("click", () => {
+    document.querySelector<HTMLButtonElement>(".site-nav [data-about-open]")?.click();
+  });
+</script>
+
+<style is:global>
+  /* =============================================
+     DESIGN SYSTEM PAGE — tooling styles (ds- prefix).
+     Not part of the site's system. The status colors
+     below exist only on this page.
+  ============================================= */
+  .ds {
+    --ds-red: #c4320a;      --ds-red-bg: #fff1ec;
+    --ds-amber: #a15c07;    --ds-amber-bg: #fef7e6;
+    --ds-green: #067647;    --ds-green-bg: #e9f8ef;
+    --ds-gray: #667085;     --ds-gray-bg: #f2f4f7;
+    --ds-purple: #6941c6;   --ds-purple-bg: #f4f1fd;
+    --ds-line: var(--color-border);
+
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 56px;
+    padding-bottom: var(--space-16);
+    font-size: var(--text-small);
+    /* Host Grotesk turns "--" into a dash; token names need both hyphens.
+       Specimens get the real font features back (.ds-canvas). */
+    font-variant-ligatures: none;
+    font-feature-settings: "calt" 0, "liga" 0;
+  }
+  .ds-canvas, .ds-prev { font-variant-ligatures: normal; font-feature-settings: normal; }
+
+  .ds code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.86em;
+  }
+
+  /* ---- Sidebar ---- */
+  .ds-side {
+    position: sticky;
+    top: calc(var(--nav-height) + 16px);
+    align-self: start;
+    max-height: calc(100svh - var(--nav-height) - 32px);
+    overflow-y: auto;
+  }
+  .ds-toc summary {
+    cursor: pointer;
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-primary);
+    padding: 8px 0;
+  }
+  .ds-toc nav { display: flex; flex-direction: column; }
+  .ds-toc nav a {
+    color: var(--color-text-secondary);
+    padding: 3px 8px;
+    border-radius: var(--radius-xs);
+  }
+  .ds-toc nav a:hover { background: var(--color-surface); color: var(--color-text-primary); }
+  .ds-toc-group {
+    font-size: var(--text-label);
+    font-weight: var(--weight-semibold);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-text-muted);
+    margin: 16px 0 4px 8px;
+  }
+  @media (min-width: 901px) {
+    .ds-toc summary { display: none; }
+  }
+  @media (max-width: 900px) {
+    .ds { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .ds-side {
+      position: static;
+      max-height: none;
+      border: 1px solid var(--ds-line);
+      border-radius: var(--radius-sm);
+      padding: 0 12px;
+    }
+    .ds-toc nav { padding-bottom: 12px; }
+  }
+
+  /* ---- Sections & headings ---- */
+  .ds-main { min-width: 0; }
+  .ds-section {
+    padding-block: 40px;
+    border-bottom: 1px solid var(--ds-line);
+    scroll-margin-top: var(--nav-height);
+  }
+  .ds-section:first-child { padding-top: 8px; }
+  .ds-kicker { font-size: var(--text-small); color: var(--color-text-muted); }
+  .ds-h1 {
+    font-size: clamp(2rem, 5vw, 3rem);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-primary);
+    line-height: var(--leading-tight);
+    margin: 4px 0 12px;
+  }
+  .ds-h2 {
+    font-size: var(--text-heading);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-primary);
+    line-height: var(--leading-tight);
+    margin-bottom: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+  }
+  .ds-h3 {
+    font-size: var(--text-small);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-primary);
+    margin: 24px 0 8px;
+  }
+  .ds-file {
+    font-size: var(--text-label);
+    font-weight: var(--weight-regular);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--color-text-muted);
+  }
+  .ds-lede {
+    font-size: var(--text-small);
+    max-width: 70ch;
+    margin-bottom: 16px;
+  }
+  .ds-lede--after { margin-top: 16px; }
+  .ds [id] { scroll-margin-top: calc(var(--nav-height) + 8px); }
+  .ds-link { text-decoration: underline; text-underline-offset: 3px; }
+
+  /* ---- Legend + stats ---- */
+  .ds-legend {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 8px 12px;
+    align-items: center;
+    margin: 24px 0;
+    color: var(--color-text-secondary);
+  }
+  .ds-legend > .ds-badge, .ds-legend > .ds-use { justify-self: start; }
+  .ds-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px;
+  }
+  .ds-stats > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text-secondary);
+  }
+  .ds-stats b { font-size: var(--text-heading); color: var(--color-text-primary); line-height: 1.1; }
+
+  /* ---- Badges, notes, chips ---- */
+  .ds-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-label);
+    font-weight: var(--weight-semibold);
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .ds-badge--system { color: var(--ds-green);  background: var(--ds-green-bg); }
+  .ds-badge--delete { color: #fff;              background: var(--ds-red); }
+  .ds-badge--oneoff { color: var(--ds-amber);  background: var(--ds-amber-bg); }
+  .ds-badge--unused { color: var(--ds-gray);   background: transparent; outline: 1px dashed var(--ds-gray); outline-offset: -1px; }
+  .ds-badge--issue  { color: var(--ds-purple); background: var(--ds-purple-bg); }
+
+  .ds-note {
+    font-size: var(--text-small);
+    line-height: var(--leading-normal);
+    color: var(--color-text-secondary);
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    border-left: 3px solid var(--ds-line);
+    background: var(--color-surface);
+    margin: 12px 0;
+    max-width: 80ch;
+  }
+  .ds-note--delete { border-color: var(--ds-red);    background: var(--ds-red-bg);    color: #7a2e0e; }
+  .ds-note--oneoff { border-color: var(--ds-amber);  background: var(--ds-amber-bg); }
+  .ds-note--issue  { border-color: var(--ds-purple); background: var(--ds-purple-bg); }
+  .ds-note--unused { border-color: var(--ds-gray);   background: var(--ds-gray-bg); }
+  .ds-note--system { border-color: var(--ds-green);  background: transparent; }
+
+  .ds-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ds-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 3px 8px;
+    margin: 2px;
+    border-radius: var(--radius-xs);
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+  }
+  .ds-chip small { color: var(--color-text-muted); }
+  .ds-chip--unused { background: transparent; outline: 1px dashed var(--ds-gray); outline-offset: -1px; }
+
+  .ds-uses { display: flex; flex-wrap: wrap; gap: 4px; }
+  .ds-use {
+    display: inline-flex;
+    gap: 5px;
+    align-items: baseline;
+    padding: 1px 7px;
+    border-radius: var(--radius-xs);
+    background: var(--ds-gray-bg);
+    color: var(--color-text-secondary);
+    font-size: var(--text-label);
+    white-space: nowrap;
+  }
+  .ds-use b { color: var(--color-text-primary); font-weight: var(--weight-semibold); }
+  .ds-use--page { background: #eef4ff; color: #3e4784; }
+  .ds-use--inactive { background: var(--ds-red-bg); color: var(--ds-red); text-decoration: line-through; }
+  .ds-use--inactive b { color: var(--ds-red); }
+  .ds-none { color: var(--color-text-muted); font-style: italic; font-size: var(--text-label); }
+  .ds-count { color: var(--color-text-muted); font-weight: var(--weight-regular); }
+
+  /* ---- Entry (DSEntry.astro) ---- */
+  .ds-entry {
+    padding: 20px 0 24px;
+    border-top: 1px solid var(--ds-line);
+  }
+  .ds-entry:first-of-type { border-top: none; }
+  .ds-entry--compact { padding: 14px 0 16px; }
+  .ds-entry-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ds-entry-name {
+    font-size: 1rem !important;
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-primary);
+    margin-right: 4px;
+  }
+  .ds-entry .ds-note { margin: 10px 0 0; }
+  .ds-canvas {
+    margin-top: 14px;
+    padding: 24px;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--radius-md);
+    background:
+      linear-gradient(var(--color-bg), var(--color-bg)) padding-box,
+      var(--ds-line);
+    overflow: hidden;
+  }
+  .ds-entry--delete .ds-canvas { border-style: dashed; border-color: var(--ds-red); }
+  .ds-canvas > :first-child { margin-top: 0 !important; }
+  .ds-canvas > :last-child { margin-bottom: 0 !important; }
+  .ds-canvas img, .ds-canvas video { height: auto; }
+  .ds-meta {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 12px;
+    margin-top: 12px;
+    align-items: baseline;
+  }
+  .ds-meta dt { color: var(--color-text-muted); font-size: var(--text-label); white-space: nowrap; }
+  .ds-meta dd { margin: 0; color: var(--color-text-secondary); min-width: 0; }
+  .ds-meta dd code { overflow-wrap: anywhere; }
+
+  .ds-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+  /* ---- Tables ---- */
+  .ds-table-wrap { overflow-x: auto; margin-top: 8px; }
+  .ds-table { width: 100%; border-collapse: collapse; min-width: 640px; }
+  .ds-table th {
+    text-align: left;
+    font-size: var(--text-label);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text-muted);
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--ds-line);
+    white-space: nowrap;
+  }
+  .ds-table td {
+    padding: 10px;
+    border-bottom: 1px solid var(--ds-line);
+    vertical-align: top;
+    color: var(--color-text-secondary);
+  }
+  /* Token tables: fixed columns so "Used in" always gets the leftover width. */
+  .ds-table--tokens { table-layout: fixed; }
+  .ds-table--tokens th:nth-child(1) { width: 76px; }
+  .ds-table--tokens th:nth-child(2) { width: 22%; }
+  .ds-table--tokens th:nth-child(3) { width: 20%; }
+  .ds-table--tokens th:nth-child(4) { width: 24%; }
+  .ds-table--tokens .ds-token { white-space: normal; overflow-wrap: anywhere; }
+  .ds-table td.ds-uses { display: table-cell; }
+  .ds-table td.ds-uses .ds-use { margin: 0 4px 4px 0; }
+  .ds-row--delete td { background: color-mix(in srgb, var(--ds-red-bg) 70%, transparent); }
+  .ds-row--unused td { background: var(--ds-gray-bg); }
+  .ds-row--unused .ds-token, .ds-row--delete .ds-token { text-decoration: line-through; text-decoration-thickness: 1px; }
+  .ds-token { color: var(--color-text-primary); font-weight: var(--weight-semibold); white-space: nowrap; }
+  .ds-val code { overflow-wrap: anywhere; }
+  .ds-sub { font-size: var(--text-label); color: var(--color-text-muted); margin-top: 3px; max-width: 34ch; }
+  .ds-sub--delete { color: var(--ds-red); }
+  .ds-sub b { color: var(--color-text-secondary); font-weight: var(--weight-semibold); }
+
+  /* ---- Token previews ---- */
+  .ds-prev { width: 76px; }
+  .ds-swatch {
+    display: block;
+    width: 56px; height: 36px;
+    border-radius: var(--radius-sm);
+    outline: 1px solid rgb(0 0 0 / 0.08);
+    outline-offset: -1px;
+  }
+  .ds-type-prev { color: var(--color-text-primary); line-height: 1; white-space: nowrap; }
+  .ds-lead-prev { display: block; font-size: 12px; white-space: normal; width: 80px; background: var(--ds-gray-bg); }
+  .ds-space { display: block; height: 14px; min-width: 1px; background: #f04438; opacity: 0.6; border-radius: 2px; }
+  .ds-radius { display: block; width: 48px; height: 36px; background: var(--color-surface); border: 2px solid var(--color-text-muted); }
+  .ds-shadow { display: block; width: 56px; height: 36px; background: var(--color-bg); border-radius: var(--radius-sm); }
+  .ds-motion { display: block; width: 80px; height: 14px; background: var(--ds-gray-bg); border-radius: 7px; position: relative; }
+  .ds-motion-dot {
+    position: absolute; left: 0; top: 0;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--color-text-primary);
+    transition-property: transform;
+  }
+  .ds-table tr:hover .ds-motion-dot { transform: translateX(66px); }
+
+  /* ---- Specimen helpers ---- */
+  .ds-gallery-frame { margin-inline: calc(-1 * var(--gap-grid)); }
+  .ds-chip-host {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--ds-line);
+    border-radius: var(--radius-sm);
+    cursor: default;
+  }
+  .ds-chip-host code { color: var(--color-text-muted); }
+  .ds-narrow-media { max-width: 420px; }
+  .ds-intro-copy { max-width: 32ch; }
+  .ds-button {
+    appearance: none;
+    border: 1px solid var(--ds-line);
+    background: var(--color-surface);
+    color: var(--color-text-primary);
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-weight: var(--weight-medium);
+  }
+  .ds-button:hover { background: var(--color-border); }
+  .ds-toc-sample { min-height: 24px; }
+  .ds-toc-sample .p-toc { position: static; margin-top: 0; }
+
+  .ds-grid-demo {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 6px;
+    font-size: var(--text-label);
+    color: var(--color-text-muted);
+    text-align: center;
+  }
+  .ds-grid-demo > span { padding: 4px 0; background: var(--ds-gray-bg); border-radius: 3px; }
+  .ds-zone { padding: 8px; border-radius: 4px; color: var(--color-text-primary); }
+  .ds-zone--hero  { grid-column: 1 / -1; background: #e0eaff; }
+  .ds-zone--media { grid-column: 2 / 8;  background: #d1fadf; }
+  .ds-zone--text  { grid-column: 3 / 7;  background: #fef0c7; }
+
+  .ds-issues {
+    list-style: decimal;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 80ch;
+    color: var(--color-text-secondary);
+    margin-top: 16px;
+  }
+  .ds-issues b { color: var(--color-text-primary); font-weight: var(--weight-semibold); }
+  /* Nav specimens — static copies of the scoped Nav.astro styles (tooling only;
+     the real values live in Nav.astro → Nav links / Crumb styles). */
+  .ds-nav-specimen {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+    font-size: var(--text-heading); font-weight: var(--weight-medium); line-height: 1;
+    color: var(--color-text-muted);
+  }
+  .ds-nav-specimen > span:not(.ds-nav-sep):not(.ds-nav-right),
+  .ds-nav-right > span { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
+  .ds-nav-sep { color: var(--color-text-muted); }
+  .ds-nav-right { display: flex; gap: var(--grid-gutter); margin-left: auto; }
+  .ds-nav-current { color: var(--color-text-primary); }
+  .ds-nav-hover { color: var(--color-text-primary); background: var(--color-surface); }
+  .ds-nav-focus { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }
+</style>

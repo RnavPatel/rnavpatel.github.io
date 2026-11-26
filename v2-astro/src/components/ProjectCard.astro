@@ -140,14 +140,7 @@ const Wrapper = locked ? "div" : "a";
      of %, so square and wide match and wrapper padding never skews it.
      Same formula as --col-unit in tokens.css. */
   .card-image-area {
-    height: calc((100cqi - 3 * var(--gap-grid)) / var(--gallery-cols));
-  }
-
-  /* Tablet (601–1000px): mirrors the tablet --col-unit */
-  @media (max-width: 1000px) and (min-width: 601px) {
-    .card-image-area {
-      height: calc((100cqi - 2 * var(--gap-grid)) / 3);
-    }
+    height: calc((100cqi - (var(--gallery-cols) - 1) * var(--gap-grid)) / var(--gallery-cols));
   }
 
   /* =============================================

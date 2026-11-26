@@ -1,0 +1,103 @@
+---
+/**
+ * DSEntry.astro  —  src/components/designsystem/DSEntry.astro
+ * ============================================================
+ * One documented item on /designsystem: name, status, where it's
+ * defined, where it's used, and a live specimen (default slot).
+ * Tooling only — not part of the design system.
+ *
+ * STATUS (pass `status`, the badges add themselves):
+ *   system  → part of the system, keep
+ *   delete  → planned for deletion (red note, give `note`)
+ *   oneoff  → used in one place only, not really "system"
+ *   unused  → defined but nothing uses it
+ *   issue   → a bug / inconsistency to fix
+ *
+ * AUTOMATIC BADGES (from `uses`, computed at build by audit.ts):
+ *   0 uses                         → "Unused"
+ *   every use on an unlinked page  → "Only on unlinked pages"
+ *   exactly one page, no components→ "Single page"
+ * ============================================================
+ */
+import { type Use, fileLabel, codeTokens } from "./audit";
+
+export type Status = "system" | "delete" | "oneoff" | "unused" | "issue";
+
+interface Props {
+  id?: string;
+  name: string;
+  status: Status;
+  note?: string;
+  defined?: string;
+  uses?: Use[];
+  /** Hide the "Used in" row (for things whose use is described in `note`). */
+  hideUses?: boolean;
+  compact?: boolean;
+}
+
+const { id, name, status, note, defined, uses, hideUses, compact } = Astro.props;
+
+const LABEL: Record<Status, string> = {
+  system: "System",
+  delete: "Planned delete",
+  oneoff: "One-off",
+  unused: "Unused",
+  issue: "Issue",
+};
+
+const count = uses?.reduce((s, u) => s + u.n, 0) ?? 0;
+const auto: { cls: string; text: string }[] = [];
+if (uses) {
+  const pageUses = uses.filter((u) => u.isPage);
+  const nonPage = uses.filter((u) => !u.isPage);
+  if (count === 0 && status !== "unused") auto.push({ cls: "unused", text: "Unused · 0 uses" });
+  else if (pageUses.length && nonPage.length === 0 && pageUses.every((u) => !u.active))
+    auto.push({ cls: "delete", text: "Only on unlinked pages" });
+  else if (pageUses.length === 1 && nonPage.length === 0 && status === "system")
+    auto.push({ cls: "oneoff", text: "Single page" });
+}
+const hasSpecimen = Astro.slots.has("default");
+---
+
+<article class:list={["ds-entry", `ds-entry--${status}`, { "ds-entry--compact": compact }]} id={id}>
+  <header class="ds-entry-head">
+    <code class="ds-entry-name">{name}</code>
+    <span class={`ds-badge ds-badge--${status}`}>{LABEL[status]}</span>
+    {auto.map((a) => <span class={`ds-badge ds-badge--${a.cls}`}>{a.text}</span>)}
+  </header>
+
+  {note && (
+    <p class={`ds-note ds-note--${status}`} set:html={codeTokens(note)} />
+  )}
+
+  {hasSpecimen && (
+    <div class="ds-canvas">
+      <slot />
+    </div>
+  )}
+
+  <dl class="ds-meta">
+    {defined && (
+      <>
+        <dt>Defined</dt>
+        <dd><code>{defined}</code></dd>
+      </>
+    )}
+    {uses && !hideUses && (
+      <>
+        <dt>Used in <span class="ds-count">{count}×</span></dt>
+        <dd class="ds-uses">
+          {uses.length === 0 && <span class="ds-none">nowhere</span>}
+          {uses.map((u) => (
+            <span class:list={["ds-use", { "ds-use--inactive": u.isPage && !u.active, "ds-use--page": u.isPage }]}
+                  title={u.isPage && !u.active ? "Page isn't linked from anywhere" : undefined}>
+              {fileLabel(u.file)}
+              <b>{u.n}</b>
+            </span>
+          ))}
+        </dd>
+      </>
+    )}
+  </dl>
+  <slot name="after" />
+</article>

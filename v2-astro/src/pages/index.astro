@@ -24,7 +24,8 @@ import ProjectCard from "../components/ProjectCard.astro";
 import CardGallery from "../components/CardGallery.astro";
 import { projects } from "../data/projects";
 
-// Name shown in the nav's "Back to:" link on pages under this one (Nav.astro).
+// This page's name in the nav breadcrumb (Nav.astro). Home itself is never a
+// crumb — the "Aarnav Patel" link is the way home — so this is only a fallback.
 export const navTitle = "Home";
 ---
 
