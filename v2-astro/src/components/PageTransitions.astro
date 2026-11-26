@@ -68,6 +68,10 @@
     const depthOf = (url) => {
       const path = new URL(url, location.href).pathname.replace(/\/index\.html$/, "");
       const segs = path.split("/").filter(Boolean);
+      // Private company links (/ixl, /ixl-team…) are copies of the homepage,
+      // so they sit on the home layer. Any other single top-level segment
+      // except /about counts as one of them.
+      if (segs.length === 1 && segs[0] !== "work" && segs[0] !== "about") return 0;
       if (segs[0] === "work") segs.shift();
       return segs.length;
     };

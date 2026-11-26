@@ -1,0 +1,19 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout title="Page not found" noindex>
+  <section class="not-found">
+    <p class="text-md">This page doesn't exist.</p>
+    <a href="/" class="link text-sm">See my work↗</a>
+  </section>
+</BaseLayout>
+
+<style>
+  .not-found {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3, 1rem);
+    padding-left: var(--gap-grid);
+  }
+</style>

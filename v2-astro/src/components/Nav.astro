@@ -72,6 +72,7 @@
  */
 
 import AboutModal from "./AboutModal.astro";
+import { companyPaths } from "../data/companies";
 
 /* =============================================
    Breadcrumb
@@ -91,7 +92,11 @@ const routeOf = (file: string) =>
   file.replace(/^\/src\/pages/, "").replace(/\.astro$/, "").replace(/\/index$/, "") || "/";
 const routes = new Map(Object.entries(pages).map(([file, load]) => [routeOf(file), load]));
 
-const here = Astro.url.pathname.replace(/\.html$/, "").replace(/\/$/, "") || "/";
+const path = Astro.url.pathname.replace(/\.html$/, "").replace(/\/$/, "") || "/";
+
+// Private company links (/ixl, /ixl-team…) are homepage copies: the nav treats
+// them as "/" (trail is just the name, Work is active) and never shows the slug.
+const here = companyPaths.includes(path.slice(1)) ? "/" : path;
 
 // "best-summer-programs" → "Best Summer Programs"
 const fromUrl = (href: string) =>
