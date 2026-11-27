@@ -45,6 +45,9 @@ export const companies: CompanyLink[] = [
   { slug: "hulu" },
   { slug: "hbo" },
   { slug: "nbcuniversal" },
+
+  // Applications
+  { slug: "anduril" },
 ];
 
 const RESERVED = new Set(["about", "work", "404"]);
