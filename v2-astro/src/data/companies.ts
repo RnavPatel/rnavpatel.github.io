@@ -51,6 +51,7 @@ export const companies: CompanyLink[] = [
   { slug: "neuralink" },
   { slug: "doordash" },
   { slug: "epsilon" },
+  { slug: "tiktok" },
 ];
 
 const RESERVED = new Set(["about", "work", "404"]);
